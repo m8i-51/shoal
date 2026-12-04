@@ -81,7 +81,7 @@ export default tseslint.config(
   },
   {
     // Node-side code.
-    files: ["framework/**", "server/**", "targets/**", "bench/**", "scripts/**", "bin/**", "*.ts"],
+    files: ["framework/**", "server/**", "targets/**", "bench/**", "scripts/**", "bin/**", ".claude/skills/**", "*.ts"],
     languageOptions: {
       globals: {
         process: "readonly",
