@@ -8,10 +8,12 @@ agents.json
 product-specs/
 coverage/
 .vitest/
-.claude/
+.claude/*
+!.claude/skills/
 .cursor/
 shoal.config.ts
 schedule.json
 test-accounts/
 cache/
 docs/superpowers/
+verify-runs/
