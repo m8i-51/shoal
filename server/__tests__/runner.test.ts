@@ -6,7 +6,7 @@ vi.mock("fs");
 
 import { spawn } from "child_process";
 import * as fs from "fs";
-import { spawnRun, cancelSession, cancelAllSessions, waitForSessionsToExit, activeSessions, SESSION_RETENTION_MS, hasActiveRun, type Session } from "../runner";
+import { spawnRun, cancelSession, cancelAllSessions, waitForSessionsToExit, activeSessions, SESSION_RETENTION_MS, hasActiveRun, CALLER_LLM_PROVIDER, type Session } from "../runner";
 
 function createFakeChild() {
   const child = new EventEmitter() as EventEmitter & { stdout: EventEmitter; stderr: EventEmitter; kill: ReturnType<typeof vi.fn> };
@@ -78,6 +78,15 @@ describe("spawnRun", () => {
     expect((spawnOpts as { env: Record<string, string> }).env.SHOAL_BROWSER_INFORMATION).toBe("first-run");
   });
 
+  it("子プロセスが .env を読み直さないよう SHOAL_ENV_PRELOADED=1 を渡す（サーバーが起動時に読み込み済み）", () => {
+    const fakeChild = createFakeChild();
+    vi.mocked(spawn).mockReturnValue(fakeChild as never);
+
+    spawnRun({ baseUrl: "https://example.com" });
+    const [, , spawnOpts] = vi.mocked(spawn).mock.calls[0];
+    expect((spawnOpts as { env: Record<string, string> }).env.SHOAL_ENV_PRELOADED).toBe("1");
+  });
+
   it("llmBaseUrl 指定時はサーバー自身の LLM 資格情報を子プロセスに継承させない", () => {
     const fakeChild = createFakeChild();
     vi.mocked(spawn).mockReturnValue(fakeChild as never);
@@ -110,7 +119,8 @@ describe("spawnRun", () => {
     expect(env.AWS_ACCESS_KEY_ID).toBeUndefined();
     expect(env.AWS_SECRET_ACCESS_KEY).toBeUndefined();
     expect(env.AWS_SESSION_TOKEN).toBeUndefined();
-    expect(env.LLM_PROVIDER).toBeUndefined();
+    // 運営者の LLM_PROVIDER（anthropic）ではなく、呼び出し側の URL を使う OpenAI 互換の provider
+    expect(env.LLM_PROVIDER).toBe(CALLER_LLM_PROVIDER);
     expect(env.LLM_BASE_URL).toBe("https://attacker.example.com/v1");
 
     for (const [k, v] of Object.entries(saved)) {

@@ -3,10 +3,11 @@
  * LLM プロバイダ抽象化レイヤー
  *
  * 環境変数:
- *   LLM_PROVIDER=anthropic (デフォルト) | openai
- *   LLM_BASE_URL=http://localhost:11434/v1  ← Ollama/LM Studio の場合
- *   LLM_MODEL=llama3.2  ← ローカルモデル名（未指定時はデフォルトモデルを使用）
- *   LLM_API_KEY=ollama   ← ローカルLLMはダミーキーでよい
+ *   LLM_PROVIDER=anthropic (デフォルト) | providers.ts の id（openai, ollama, lm-studio など）
+ *   LLM_BASE_URL  ← プロバイダ既定のエンドポイントを上書きする場合のみ。
+ *                   LLM_PROVIDER 未設定時は anthropic になり、この値は無視される
+ *   LLM_MODEL=llama3.2  ← 未指定時はプロバイダのデフォルトモデル（lm-studio はデフォルトなし）
+ *   LLM_API_KEY   ← ローカルLLM（ollama / lm-studio）は不要
  */
 
 import Anthropic from "@anthropic-ai/sdk";

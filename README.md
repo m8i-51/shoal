@@ -365,6 +365,8 @@ shoal serve --env-file apps/shoal/.env
 
 `--dir` also changes where `test-accounts/`, `logs/`, `findings/`, and `shoal.config.ts` are resolved. `SHOAL_DIR` and `SHOAL_ENV_FILE` are the env-var equivalents. A program that starts shoal with an environment it has already built can set `SHOAL_ENV_PRELOADED=1`, and shoal does not read `.env` at all; the bench does this for its runs.
 
+`shoal serve` and `shoal mcp` read `.env` once, when they start, and the runs they start use those values. After you edit `.env` (or run `shoal config`), restart them.
+
 ## Configuration
 
 | Variable | Default | Description |
@@ -671,8 +673,10 @@ shoal defaults to Anthropic Claude. To use a different provider, set these varia
 | Gemini | `LLM_PROVIDER=gemini`, `LLM_API_KEY`, `LLM_MODEL` |
 | Codex (ChatGPT subscription) | run `npm run auth:codex` once, then `LLM_PROVIDER=codex` |
 | Claude CLI (Claude Code subscription) | `npm install @anthropic-ai/claude-agent-sdk` (optional peer dependency, not installed by default — see note below), then run `npm run auth:claude` once and set `LLM_PROVIDER=claude-cli` |
-| Ollama | `LLM_BASE_URL=http://localhost:11434/v1`, `LLM_MODEL` |
-| LM Studio | `LLM_BASE_URL=http://localhost:1234/v1`, `LLM_MODEL` |
+| Ollama | `LLM_PROVIDER=ollama`, `LLM_MODEL` (optional, default `llama3.2`). Add `LLM_BASE_URL` only if Ollama is not at `http://localhost:11434/v1` |
+| LM Studio | `LLM_PROVIDER=lm-studio`, `LLM_MODEL` (required — LM Studio has no default model). Add `LLM_BASE_URL` only if LM Studio is not at `http://localhost:1234/v1` |
+
+`LLM_BASE_URL` does not choose a provider. Without `LLM_PROVIDER`, shoal uses Anthropic and ignores `LLM_BASE_URL`.
 
 `claude-cli` is the only provider with an extra install step: `@anthropic-ai/claude-agent-sdk` is ~200MB and carries Anthropic's own licence (not OSI-approved — "SEE LICENSE IN README.md"), so it ships as an optional peer dependency rather than a hard one. Every other provider works with a plain `npm install @m8i-51/shoal`.
 

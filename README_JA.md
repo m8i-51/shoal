@@ -338,6 +338,8 @@ shoal serve --env-file apps/shoal/.env
 
 `--dir` は `test-accounts/`・`logs/`・`findings/`・`shoal.config.ts` の解決先も切り替えます。環境変数は `SHOAL_DIR` / `SHOAL_ENV_FILE` です。環境変数を組み立て済みの状態で shoal を起動するプログラムは、`SHOAL_ENV_PRELOADED=1` を渡すと shoal に `.env` を読ませないようにできます（ベンチは自分の run にこれを渡しています）。
 
+`shoal serve` と `shoal mcp` は起動時に一度だけ `.env` を読み、そこから開始する run はその値を使います。`.env` を編集したら（`shoal config` を実行したときも）再起動してください。
+
 ## 設定
 
 | 変数 | デフォルト | 説明 |
@@ -632,8 +634,10 @@ BENCH_RUNS=5 BENCH_RECORD=1 npm run bench:forms    # forms バリアント
 | Gemini | `LLM_PROVIDER=gemini`, `LLM_API_KEY`, `LLM_MODEL` |
 | Codex（ChatGPT サブスク） | `npm run auth:codex` を一度実行後、`LLM_PROVIDER=codex` |
 | Claude CLI（Claude Code サブスク） | `npm install @anthropic-ai/claude-agent-sdk`（オプションの peer dependency。デフォルトではインストールされない。下記注参照）を実行後、`npm run auth:claude` を一度実行し `LLM_PROVIDER=claude-cli` を設定 |
-| Ollama | `LLM_BASE_URL=http://localhost:11434/v1`, `LLM_MODEL` |
-| LM Studio | `LLM_BASE_URL=http://localhost:1234/v1`, `LLM_MODEL` |
+| Ollama | `LLM_PROVIDER=ollama`, `LLM_MODEL`（省略可。省略時は `llama3.2`）。Ollama が `http://localhost:11434/v1` 以外で動いている場合のみ `LLM_BASE_URL` も設定 |
+| LM Studio | `LLM_PROVIDER=lm-studio`, `LLM_MODEL`（必須。LM Studio にはデフォルトモデルがない）。LM Studio が `http://localhost:1234/v1` 以外で動いている場合のみ `LLM_BASE_URL` も設定 |
+
+`LLM_BASE_URL` だけではプロバイダは切り替わらない。`LLM_PROVIDER` が未設定なら Anthropic が使われ、`LLM_BASE_URL` は無視される。
 
 `claude-cli` だけ追加のインストール手順が必要: `@anthropic-ai/claude-agent-sdk` は約 200MB あり、Anthropic 独自のライセンス（OSI 承認済みではない — "SEE LICENSE IN README.md"）を持つため、必須の依存ではなくオプションの peer dependency として配布している。他のプロバイダは `npm install @m8i-51/shoal` だけで動く。
 
