@@ -20,6 +20,7 @@ to `0.1.20` or earlier, so those releases are not separately documented here.
 ### Fixed
 
 - **Claude Haiku 4.5 was priced at Haiku 3.5's rate.** The cost table had $0.80 / $4 per million input / output tokens for `claude-haiku-4-5` and `anthropic.claude-haiku-4-5-20251001-v1:0`. Anthropic's list price is $1 / $5, and so is Bedrock's global-endpoint price, so `SHOAL_MAX_USD` undercounted Haiku 4.5 runs by about 20%. Both are now $1 / $5. Claude Haiku 3.5 stays at $0.80 / $4.
+- **The README's Ollama and LM Studio setup sent requests to Anthropic.** Both READMEs told you to set only `LLM_BASE_URL` and `LLM_MODEL`. Without `LLM_PROVIDER`, shoal uses Anthropic and ignores `LLM_BASE_URL`. The run then called Anthropic, with your `ANTHROPIC_API_KEY` if you had one, instead of your local server. The tables now say `LLM_PROVIDER=ollama` or `LLM_PROVIDER=lm-studio`. `LLM_BASE_URL` is needed only when the server is not on its default port. LM Studio has no default model, so it also needs `LLM_MODEL`. `shoal init` and `.env.example` already set `LLM_PROVIDER` and did not change.
 
 ### Breaking
 
