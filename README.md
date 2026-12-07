@@ -361,6 +361,8 @@ shoal serve --env-file apps/shoal/.env
 
 `--dir` also changes where `test-accounts/`, `logs/`, `findings/`, and `shoal.config.ts` are resolved. `SHOAL_DIR` and `SHOAL_ENV_FILE` are the env-var equivalents.
 
+`shoal serve` and `shoal mcp` read `.env` once, when they start, and the runs they start use those values. After you edit `.env` (or run `shoal config`), restart them.
+
 ## Configuration
 
 | Variable | Default | Description |

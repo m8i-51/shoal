@@ -334,6 +334,8 @@ shoal serve --env-file apps/shoal/.env
 
 `--dir` は `test-accounts/`・`logs/`・`findings/`・`shoal.config.ts` の解決先も切り替えます。環境変数は `SHOAL_DIR` / `SHOAL_ENV_FILE` です。
 
+`shoal serve` と `shoal mcp` は起動時に一度だけ `.env` を読み、そこから開始する run はその値を使います。`.env` を編集したら（`shoal config` を実行したときも）再起動してください。
+
 ## 設定
 
 | 変数 | デフォルト | 説明 |

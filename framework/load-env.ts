@@ -9,6 +9,21 @@ import * as path from "path";
 
 const EMPTY_AWS_KEYS = ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"] as const;
 
+/**
+ * Set to `1` by a parent process that already loaded .env and then built this
+ * process's environment on purpose (the bench sets it for the run it spawns).
+ * .env is loaded with override, so reading it again here would undo what the
+ * parent changed: the bench points the run at its seeded app on localhost and
+ * blanks the issue-tracker tokens, and a reload would put back the .env
+ * target URL and tokens, so a "bench" run would explore the real app and file
+ * real issues.
+ */
+export const ENV_PRELOADED_VAR = "SHOAL_ENV_PRELOADED";
+
+export function isEnvPreloaded(env: NodeJS.ProcessEnv = process.env): boolean {
+  return (env[ENV_PRELOADED_VAR] ?? "").trim() === "1";
+}
+
 export interface LoadShoalEnvOptions {
   envFile?: string;
   cwd?: string;
@@ -21,6 +36,8 @@ export interface LoadShoalEnvResult {
   cwd: string;
   path: string;
   loaded: boolean;
+  /** True when .env was not read because the parent process had already loaded it. */
+  preloaded: boolean;
   injected: number;
   strippedAwsKeys: string[];
 }
@@ -87,8 +104,11 @@ export function loadShoalEnv(opts: LoadShoalEnvOptions = {}): LoadShoalEnvResult
 
   let loaded = false;
   let injected = 0;
+  const preloaded = isEnvPreloaded();
 
-  if (!exists) {
+  if (preloaded) {
+    log(opts, `[env] ${ENV_PRELOADED_VAR}=1: the parent process already loaded .env, so ${envPath} is not read again`);
+  } else if (!exists) {
     log(opts, `[env] no .env found at ${envPath} (0 variables injected)`);
     log(
       opts,
@@ -126,5 +146,5 @@ export function loadShoalEnv(opts: LoadShoalEnvOptions = {}): LoadShoalEnvResult
   }
   warnMissingLlmCredentials(opts);
 
-  return { cwd, path: envPath, loaded, injected, strippedAwsKeys };
+  return { cwd, path: envPath, loaded, preloaded, injected, strippedAwsKeys };
 }

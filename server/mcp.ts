@@ -20,7 +20,7 @@ import { spawnRun, activeSessions, hasActiveRun } from "./runner.js";
 import { listRuns } from "./runs.js";
 import { computeExperienceScore } from "../framework/experience-score.js";
 import { isFinding, type Finding } from "../framework/types.js";
-import { loadShoalEnv } from "../framework/load-env.js";
+import { ENV_PRELOADED_VAR, loadShoalEnv } from "../framework/load-env.js";
 import * as log from "../framework/log.js";
 
 if (process.env.NODE_ENV !== "test") {
@@ -135,6 +135,27 @@ export interface VerifyFixResult {
   verifiedAt: string;
 }
 
+/**
+ * The environment of a verify_fix run. `SHOAL_ENV_PRELOADED=1` keeps run.ts
+ * from reading .env again: this process loaded it at startup, and a reload
+ * (with override) would put the .env `BASE_URL` back over the deployment the
+ * caller asked to verify against. See `runChildEnv` in runner.ts.
+ */
+export function verifyRunChildEnv(
+  runId: string,
+  finding: Finding,
+  baseUrl?: string,
+  env: NodeJS.ProcessEnv = process.env,
+): NodeJS.ProcessEnv {
+  return {
+    ...env,
+    SHOAL_RUN_ID: runId,
+    SHOAL_VERIFY_FINDING: JSON.stringify({ id: finding.id, title: finding.title, body: finding.body, category: finding.category }),
+    ...(baseUrl ? { BASE_URL: baseUrl } : {}),
+    [ENV_PRELOADED_VAR]: "1",
+  };
+}
+
 /** run.ts を verify モードで起動し、終了を待つ（テストで差し替え可能） */
 export function spawnVerifyRun(runId: string, finding: Finding, baseUrl?: string): Promise<number> {
   const packageRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -144,12 +165,7 @@ export function spawnVerifyRun(runId: string, finding: Finding, baseUrl?: string
     const child = spawn(bin, [path.join(packageRoot, "run.ts")], {
       cwd: process.cwd(),
       stdio: ["ignore", "pipe", "pipe"], // stdout は MCP の JSON-RPC を汚さない
-      env: {
-        ...process.env,
-        SHOAL_RUN_ID: runId,
-        SHOAL_VERIFY_FINDING: JSON.stringify({ id: finding.id, title: finding.title, body: finding.body, category: finding.category }),
-        ...(baseUrl ? { BASE_URL: baseUrl } : {}),
-      },
+      env: verifyRunChildEnv(runId, finding, baseUrl),
     });
     child.stdout?.on("data", () => { /* discard */ });
     child.stderr?.on("data", () => { /* discard */ });
