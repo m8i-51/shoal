@@ -10,6 +10,7 @@ vi.mock("@anthropic-ai/sdk", () => ({ default: vi.fn() }));
 vi.mock("@anthropic-ai/bedrock-sdk", () => ({ AnthropicBedrockMantle: vi.fn() }));
 
 import OpenAI from "openai";
+import Anthropic from "@anthropic-ai/sdk";
 import { createLLMClient } from "../llm-client";
 import type { LLMClient } from "../llm-client";
 
@@ -60,6 +61,31 @@ describe("OpenAICompatClient constructor", () => {
     const [opts] = vi.mocked(OpenAI).mock.calls[0];
     expect((opts as { apiKey: string }).apiKey).toBe("sk-test");
   });
+});
+
+describe("ローカルプロバイダ（README の設定どおり）", () => {
+  // README の表は以前 LLM_BASE_URL だけを案内していたが、それでは LLM_PROVIDER が
+  // anthropic のままになり Anthropic に送られていた。LLM_PROVIDER だけで
+  // ローカルの既定エンドポイントに向くことを固定する。
+  it.each([
+    ["ollama", "http://localhost:11434/v1", "llama3.2"],
+    ["lm-studio", "http://localhost:1234/v1", ""],
+  ])(
+    "LLM_PROVIDER=%s だけで LLM_BASE_URL なしでも OpenAI 互換クライアントを %s 向けに作る",
+    (provider, baseURL, defaultModel) => {
+      vi.mocked(OpenAI).mockClear();
+      vi.mocked(Anthropic).mockClear();
+      process.env.LLM_PROVIDER = provider;
+
+      const result = createLLMClient();
+
+      expect(result.provider).toBe(provider);
+      expect(result.defaultModel).toBe(defaultModel);
+      expect(vi.mocked(OpenAI)).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(OpenAI).mock.calls[0][0]).toMatchObject({ baseURL });
+      expect(vi.mocked(Anthropic)).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe("OpenAICompatClient.createMessage", () => {
