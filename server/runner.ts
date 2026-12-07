@@ -3,6 +3,7 @@ import { fileURLToPath } from "url";
 import { dirname, join } from "path";
 import { existsSync, mkdirSync, writeFileSync, appendFileSync, unlinkSync } from "fs";
 import * as log from "../framework/log.js";
+import { ENV_PRELOADED_VAR } from "../framework/load-env.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const packageRoot = join(__dirname, "..");
@@ -35,7 +36,18 @@ export const activeSessions = new Map<string, Session>();
  */
 export const SESSION_RETENTION_MS = 30 * 60 * 1000;
 
-export function spawnRun(opts: {
+/**
+ * The `LLM_PROVIDER` a run gets when the caller supplies `llmBaseUrl`. It is
+ * deliberately not a registry id (framework/providers.ts), so
+ * `createLLMClient` builds a plain OpenAI-compatible client for
+ * `LLM_BASE_URL` that reads only `LLM_API_KEY` / `OPENAI_API_KEY`, and cost
+ * accounting treats the endpoint as unpriced rather than guessing a rate.
+ * Without a provider the child would fall back to Anthropic, which ignores
+ * `LLM_BASE_URL`, so the caller's endpoint would never be called.
+ */
+export const CALLER_LLM_PROVIDER = "custom";
+
+export interface SpawnRunOptions {
   baseUrl?: string;
   maxBrowsers?: number;
   maxExplorers?: number;
@@ -44,7 +56,64 @@ export function spawnRun(opts: {
   llmBaseUrl?: string;
   llmApiKey?: string;
   llmModel?: string;
-}): string {
+}
+
+/**
+ * The environment a dashboard / MCP run gets: the server's own environment
+ * (it loaded .env at startup), minus the operator's LLM credentials when the
+ * caller picks the LLM endpoint, plus what the caller chose.
+ *
+ * `SHOAL_ENV_PRELOADED=1` stops `run.ts` from reading .env again. .env is
+ * loaded with override, so a second load in the child would undo this
+ * function: it would put the operator's `OPENAI_API_KEY` / `LLM_API_KEY` back
+ * next to a caller-supplied `LLM_BASE_URL` (and send them there as a Bearer
+ * token), and put back the .env `BASE_URL`, `SHOAL_MODE` and agent counts over
+ * the ones picked in the dashboard. The cost: an edit to .env reaches new runs
+ * only after the server restarts.
+ */
+export function runChildEnv(
+  sessionId: string,
+  opts: SpawnRunOptions,
+  env: NodeJS.ProcessEnv = process.env,
+): NodeJS.ProcessEnv {
+  const baseEnv: NodeJS.ProcessEnv = { ...env };
+  if (opts.llmBaseUrl) {
+    // A caller-supplied llmBaseUrl must never be able to see the operator's
+    // own LLM credentials. Without this, the child would inherit the server's
+    // keys and — for the OpenAI-compat path — send LLM_API_KEY/OPENAI_API_KEY
+    // as a Bearer token to whatever URL the caller supplied. Strip every
+    // provider credential the child could use, not just the two OpenAI-compat
+    // keys: ANTHROPIC_API_KEY is the default-provider secret, and AWS_* are
+    // what Bedrock reads from the environment. Tracker tokens stay; the child
+    // still has to file issues. Only the caller's own key (required alongside
+    // llmBaseUrl by the caller) is then written back below, with
+    // CALLER_LLM_PROVIDER in place of the operator's provider.
+    delete baseEnv.LLM_API_KEY;
+    delete baseEnv.OPENAI_API_KEY;
+    delete baseEnv.ANTHROPIC_API_KEY;
+    delete baseEnv.AWS_ACCESS_KEY_ID;
+    delete baseEnv.AWS_SECRET_ACCESS_KEY;
+    delete baseEnv.AWS_SESSION_TOKEN;
+    delete baseEnv.LLM_BASE_URL;
+    delete baseEnv.LLM_PROVIDER;
+  }
+
+  return {
+    ...baseEnv,
+    SHOAL_RUN_ID: sessionId,
+    ...(opts.baseUrl ? { BASE_URL: opts.baseUrl } : {}),
+    ...(opts.maxBrowsers != null ? { MAX_BROWSERS: String(opts.maxBrowsers) } : {}),
+    ...(opts.maxExplorers != null ? { MAX_EXPLORERS: String(opts.maxExplorers) } : {}),
+    ...(opts.mode ? { SHOAL_MODE: opts.mode } : {}),
+    ...(opts.browserInformation ? { SHOAL_BROWSER_INFORMATION: opts.browserInformation } : {}),
+    ...(opts.llmBaseUrl ? { LLM_PROVIDER: CALLER_LLM_PROVIDER, LLM_BASE_URL: opts.llmBaseUrl } : {}),
+    ...(opts.llmApiKey ? { LLM_API_KEY: opts.llmApiKey } : {}),
+    ...(opts.llmModel ? { LLM_MODEL: opts.llmModel } : {}),
+    [ENV_PRELOADED_VAR]: "1",
+  };
+}
+
+export function spawnRun(opts: SpawnRunOptions): string {
   const sessionId = `run_${Date.now()}`;
 
   const session: Session = {
@@ -74,39 +143,7 @@ export function spawnRun(opts: {
   const bin = existsSync(tsxBin) ? tsxBin : "tsx";
   const script = join(packageRoot, "run.ts");
 
-  const baseEnv: NodeJS.ProcessEnv = { ...process.env };
-  if (opts.llmBaseUrl) {
-    // A caller-supplied llmBaseUrl must never be able to see the operator's
-    // own LLM credentials. Without this, the child would inherit the server's
-    // keys and — for the OpenAI-compat path — send LLM_API_KEY/OPENAI_API_KEY
-    // as a Bearer token to whatever URL the caller supplied. Strip every
-    // provider credential the child could use, not just the two OpenAI-compat
-    // keys: ANTHROPIC_API_KEY is the default-provider secret, and AWS_* are
-    // what Bedrock reads from the environment. Tracker tokens stay; the child
-    // still has to file issues. Only the caller's own key (required alongside
-    // llmBaseUrl by the caller) is then written back below.
-    delete baseEnv.LLM_API_KEY;
-    delete baseEnv.OPENAI_API_KEY;
-    delete baseEnv.ANTHROPIC_API_KEY;
-    delete baseEnv.AWS_ACCESS_KEY_ID;
-    delete baseEnv.AWS_SECRET_ACCESS_KEY;
-    delete baseEnv.AWS_SESSION_TOKEN;
-    delete baseEnv.LLM_BASE_URL;
-    delete baseEnv.LLM_PROVIDER;
-  }
-
-  const env: NodeJS.ProcessEnv = {
-    ...baseEnv,
-    SHOAL_RUN_ID: sessionId,
-    ...(opts.baseUrl ? { BASE_URL: opts.baseUrl } : {}),
-    ...(opts.maxBrowsers != null ? { MAX_BROWSERS: String(opts.maxBrowsers) } : {}),
-    ...(opts.maxExplorers != null ? { MAX_EXPLORERS: String(opts.maxExplorers) } : {}),
-    ...(opts.mode ? { SHOAL_MODE: opts.mode } : {}),
-    ...(opts.browserInformation ? { SHOAL_BROWSER_INFORMATION: opts.browserInformation } : {}),
-    ...(opts.llmBaseUrl ? { LLM_BASE_URL: opts.llmBaseUrl } : {}),
-    ...(opts.llmApiKey ? { LLM_API_KEY: opts.llmApiKey } : {}),
-    ...(opts.llmModel ? { LLM_MODEL: opts.llmModel } : {}),
-  };
+  const env = runChildEnv(sessionId, opts);
 
   const child = spawn(bin, [script], {
     env,

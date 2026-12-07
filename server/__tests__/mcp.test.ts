@@ -18,15 +18,18 @@ vi.mock("../runner.js", () => {
   };
 });
 vi.mock("../runs.js", () => ({ listRuns: vi.fn(() => []) }));
+vi.mock("child_process", () => ({ spawn: vi.fn() }));
 vi.mock("../../framework/experience-score.js", () => ({ computeExperienceScore: vi.fn(() => null) }));
 
 import * as fs from "fs";
+import { EventEmitter } from "events";
+import { spawn } from "child_process";
 import { spawnRun, activeSessions, type Session } from "../runner.js";
 import { listRuns, type RunSummary } from "../runs.js";
 import { computeExperienceScore } from "../../framework/experience-score.js";
 
 // NODE_ENV=test なので stdio transport には接続しない
-const { handleStartRun, handleGetRunStatus, handleListFindings, handleGetExperienceScore, handleVerifyFix, buildMcpServer } = await import("../mcp.js");
+const { handleStartRun, handleGetRunStatus, handleListFindings, handleGetExperienceScore, handleVerifyFix, spawnVerifyRun, buildMcpServer } = await import("../mcp.js");
 
 function makeSession(overrides: Partial<Session> = {}): Session {
   return {
@@ -246,6 +249,24 @@ describe("handleVerifyFix", () => {
   it("検証 run が結果を出さなかったらエラー", async () => {
     setupVerifyFs(mockFinding(), null);
     await expect(handleVerifyFix({ findingId: "f1" }, vi.fn().mockResolvedValue(1))).rejects.toThrow(/no result/);
+  });
+});
+
+describe("spawnVerifyRun", () => {
+  it("検証 run に baseUrl と SHOAL_ENV_PRELOADED=1 を渡し、.env の BASE_URL で上書きされないようにする", async () => {
+    const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter() });
+    vi.mocked(spawn).mockReturnValue(child as never);
+    const finding = { id: "f1", runId: "run_1", agentId: "a1", agentName: "Alice", role: "tester", title: "Login broken", body: "b", category: "bug", timestamp: "t" };
+
+    const exit = spawnVerifyRun("run_9", finding, "https://fix-preview.example.com");
+    child.emit("exit", 0);
+
+    expect(await exit).toBe(0);
+    const [, , spawnOpts] = vi.mocked(spawn).mock.calls[0];
+    const env = (spawnOpts as { env: Record<string, string> }).env;
+    expect(env.BASE_URL).toBe("https://fix-preview.example.com");
+    expect(env.SHOAL_RUN_ID).toBe("run_9");
+    expect(env.SHOAL_ENV_PRELOADED).toBe("1");
   });
 });
 
