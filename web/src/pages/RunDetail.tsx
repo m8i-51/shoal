@@ -17,7 +17,7 @@ export function RunDetail() {
   const [logLines, setLogLines] = useState<string[]>([]);
   const [phase, setPhase] = useState<RunLogPhase>("loading");
   const isLive = phase === "live";
-  const done = phase === "finished";
+  const done = phase === "finished" || phase === "missing";
   const [hasReport, setHasReport] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [confirmingCancel, setConfirmingCancel] = useState(false);
@@ -185,8 +185,6 @@ export function RunDetail() {
         >
           {t("detail.tabSwarm")}
         </button>
-        {/* Not gated on `done`: a run started from the CLI writes no live log, so
-            `done` never flips for it. The panel says so when there is no result. */}
         <button
           style={{ ...styles.tab, ...(tab === "triage" ? styles.tabActive : {}) }}
           onClick={() => setTab("triage")}
@@ -250,11 +248,17 @@ export function RunDetail() {
         <div style={styles.diaryWrapper}>
           {!diaryContent && !diaryLoading && (
             <div style={styles.diaryPrompt}>
-              <p style={styles.diaryHint}>{t("detail.diaryHint")}</p>
-              {diaryError && <p style={styles.diaryErrMsg}>{t("detail.diaryError")}</p>}
-              <button onClick={handleGenerateDiary} style={styles.generateBtn}>
-                {t("detail.generateDiary")}
-              </button>
+              {phase === "missing" ? (
+                <p style={styles.diaryHint}>{t("detail.diaryNoLog")}</p>
+              ) : (
+                <>
+                  <p style={styles.diaryHint}>{t("detail.diaryHint")}</p>
+                  {diaryError && <p style={styles.diaryErrMsg}>{t("detail.diaryError")}</p>}
+                  <button onClick={handleGenerateDiary} style={styles.generateBtn}>
+                    {t("detail.generateDiary")}
+                  </button>
+                </>
+              )}
             </div>
           )}
           {diaryLoading && (
