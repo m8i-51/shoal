@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { SwarmVisualizer } from "../components/SwarmVisualizer";
 import { TriageResultPanel } from "../components/TriageResultPanel";
 import { apiFetch } from "../api";
+import { readRunLog, type RunLogPhase } from "../utils/run-log";
 
 type Tab = "log" | "swarm" | "triage" | "report" | "diary";
 
@@ -14,8 +15,9 @@ export function RunDetail() {
 
   const [tab, setTab] = useState<Tab>("log");
   const [logLines, setLogLines] = useState<string[]>([]);
-  const [isLive, setIsLive] = useState(false);
-  const [done, setDone] = useState(false);
+  const [phase, setPhase] = useState<RunLogPhase>("loading");
+  const isLive = phase === "live";
+  const done = phase === "finished";
   const [hasReport, setHasReport] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [confirmingCancel, setConfirmingCancel] = useState(false);
@@ -48,11 +50,10 @@ export function RunDetail() {
   // 初回: バッファ済みログを取得
   useEffect(() => {
     apiFetch(`/api/runs/${runId}/log`)
-      .then((r) => r.json())
-      .then((data: { lines?: string[]; done?: boolean }) => {
-        setLogLines(Array.isArray(data.lines) ? data.lines : []);
-        setDone(data.done ?? false);
-        if (!data.done) setIsLive(true);
+      .then(readRunLog)
+      .then(({ phase, lines }) => {
+        setLogLines(lines);
+        setPhase(phase);
       })
       .catch(() => {});
 
@@ -71,8 +72,7 @@ export function RunDetail() {
     const es = new EventSource(`/api/runs/${runId}/events`);
 
     const onDone = () => {
-      setDone(true);
-      setIsLive(false);
+      setPhase("finished");
       es.close();
       apiFetch(`/api/runs/${runId}/report`, { method: "HEAD" })
         .then((r) => setHasReport(r.ok))
@@ -113,8 +113,7 @@ export function RunDetail() {
           }
           if (data.done) {
             clearInterval(id);
-            setDone(true);
-            setIsLive(false);
+            setPhase("finished");
             apiFetch(`/api/runs/${runId}/report`, { method: "HEAD" })
               .then((r) => setHasReport(r.ok))
               .catch(() => {});
