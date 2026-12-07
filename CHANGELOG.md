@@ -21,6 +21,7 @@ to `0.1.20` or earlier, so those releases are not separately documented here.
 
 ### Changed
 
+- **The published bench numbers are new.** The README's 71% was one run of `claude-sonnet-4`, scored with keywords, which over-count. The baseline is now Claude Haiku 5.5, scored by the judge, five runs per variant in `full` mode, each from a fresh state: store 49% (43–57%), forms 13% (0–33%). The old row stays in the table, marked as keyword-scored. The README's `SHOAL_BENCH_MIN` example moves from 60 to 40 to match.
 - **The bench runs in `full` mode.** `npm run bench` now passes `SHOAL_MODE=full` to its run unless `SHOAL_MODE` is set. Its target is the seeded app it starts on localhost, and `safe` mode blocked the row Delete click, so the seeded "delete with no confirmation" bug could not be observed. Recorded scores note the mode in `config`.
 - **The persona policy has room to finish.** Its answer (app type, user types, 5–8 recruits with behavioral contracts, instructions) was capped at 1024 tokens and ended on `max_tokens` in every bench run with Claude Haiku 5.5, thinking headroom included. The cap is now 8192.
 - **The store's low-contrast label names both buttons.** Buy featured item and Checkout share the seeded `.buy` style, and axe flags both, so the label now says so instead of naming only the Buy button.

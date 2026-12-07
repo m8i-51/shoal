@@ -40,8 +40,10 @@ npm install -g @m8i-51/shoal && shoal init && shoal
   `SHOAL_MAX_USD` で run 単位の上限を設定でき、価格が公開されていないモデルで
   上限が発火できない場合は `shoal doctor` が警告する。
 - **見つかるのは一部で、全部ではない。** shoal 自身のベンチマーク（バグを仕込んだ
-  サンプルアプリと正解ラベル）での実測検出率は **71%**（仕込んだバグ 7 件、
-  `claude-sonnet-4`）。[shoal-bench](#shoal-bench) 参照 — 自分でも回せる。
+  サンプルアプリと正解ラベル）で Claude Haiku 5.5 を 5 回ずつ回した平均は、store
+  アプリ（仕込んだバグ 7 件）で **49%**（43–57%）、forms アプリ（3 件）で **13%**
+  （0–33%）。サインインなしで開ける管理画面のように、5 回とも見つからなかったバグも
+  ある。[shoal-bench](#shoal-bench) 参照 — 自分でも回せる。
 - **2 回走らせると結果が違う。** エージェントは LLM 駆動なので、これは探索であって
   リグレッションスイートではない。カバレッジは run をまたいで記録され、次の run
   は未探索の領域に向かう。
@@ -517,7 +519,7 @@ workflow は毎週月曜 09:00 UTC に自動実行され、Actions タブから�
 ```bash
 npm run bench                         # store バリアント
 npm run bench:forms                   # forms バリアント
-SHOAL_BENCH_MIN=60 npm run bench      # 検出率 60% 未満で非ゼロ終了（CI の回帰ゲート）
+SHOAL_BENCH_MIN=40 npm run bench      # 検出率 40% 未満で非ゼロ終了（CI の回帰ゲート）
 BENCH_RECORD=1 npm run bench          # モデル別スコアを bench/scores.json に追記
 BENCH_WORKDIR=logs/bench/warm npm run bench   # 同じディレクトリを使い回し、状態を持ち越す
 BENCH_RUNS=5 npm run bench            # 5 回回す（毎回アプリを作り直す）。平均・範囲・バグごとの検出回数を出す
@@ -557,10 +559,13 @@ Judge's reasons:
 
 ### 公開済み検出スコア
 
-`BENCH_RECORD=1` で記録したスコア（`bench/scores.json`）:
+`BENCH_RECORD=1` で記録したスコア（`bench/scores.json`）。回数のある行は、その回数の
+平均で、括弧内は 1 回ごとの最低と最高。精度・Findings・不一致も 1 回あたりの平均。
 
 | バリアント | モデル | 採点 | 検出率 | 精度 | Findings | 不一致 | 日付 | 設定 |
 |---|---|---|---:|---:|---:|---:|---|---|
+| store | anthropic/claude-haiku-5-5 | judge (anthropic/claude-haiku-5-5) | 49% (43–57%, 5 runs) | 53% | 9 | 5 | 2026-12-07 | MAX_BROWSERS=3, SHOAL_MODE=full |
+| forms | anthropic/claude-haiku-5-5 | judge (anthropic/claude-haiku-5-5) | 13% (0–33%, 5 runs) | 6% | 7 | 7 | 2026-12-07 | MAX_BROWSERS=3, SHOAL_MODE=full |
 | store | claude-sonnet-4-20250514 | keyword¹ | 71% | —¹ | 11 | —¹ | 2026-08-15 | MAX_BROWSERS=3, default prompts |
 
 ¹ 判定ができる前に、キーワードで採点したスコア。単語境界を要求する前のマッチャー
@@ -569,16 +574,19 @@ Judge's reasons:
 `bench/gold/` の手で正解を付けた run では、キーワード採点は正解から平均 19–26 ポイントずれ、
 ほぼいつも高めに出ていた。
 
-> **1 設定・1 回分のサンプルである。** ベンチマークとしてではなく、単一のサンプルとして読むこと。エージェントの探索は非決定的なので検出率は run ごとにぶれるし、`forms` バリアント・他モデル・他のエージェント数での挙動についてはこの表は何も語っていない。行が増えるまでは「この設定に対する回帰ベースライン」として扱うのが正しい。
+> **1 モデル・5 回分である。** エージェントの探索は非決定的で、同じ設定でも 1 回ごとの検出率は store で 43–57%、forms で 0–33% とぶれた。2 つの行の差は、このぶれより大きいときだけ本物とみなし、比べるときは複数回（`BENCH_RUNS=5`）記録すること。他のモデルや他のエージェント数での挙動については、この表はまだ何も語っていない。「この設定に対する回帰ベースライン」として扱うこと。
+>
+> 5 回のうち何回見つかったか。store: カート合計 5、画像の alt 欠落 5、低コントラスト 5、確認なしの削除 2、サインイン不要の管理画面 0、保存の失敗を知らせない 0、ヘルプのリンク切れ 0。forms: エラーページの内部情報漏れ 2、空のメールアドレスの受け付け 0、フォームのラベル欠落 0。
 
 **スコアの追加** — 手元のプロバイダでベンチを回し、`bench/scores.json` のエントリと表の行を追加した PR を歓迎する:
 
 ```bash
-BENCH_RECORD=1 npm run bench          # store バリアント
-BENCH_RECORD=1 npm run bench:forms    # forms バリアント
+BENCH_RUNS=5 BENCH_RECORD=1 npm run bench          # store バリアント
+BENCH_RUNS=5 BENCH_RECORD=1 npm run bench:forms    # forms バリアント
 ```
 
-実行には実際の LLM 課金が発生するので上限を付けること: `SHOAL_MAX_USD=2 BENCH_RECORD=1 npm run bench`。
+実行には実際の LLM 課金が発生するので上限を付けること: `SHOAL_MAX_USD=2 BENCH_RUNS=5 BENCH_RECORD=1 npm run bench`
+（上限は 1 回ごとにかかる）。Claude Haiku 5.5 では store 1 回が約 $0.06 だった。
 `config` フィールドにモデルとエージェント数を必ず書く（設定の分からないスコアは何とも比較できない）。
 
 プロンプト・モデル・探索ロジックを変更したときの回帰テストとして使える。仕込みバグは直さないこと（アプリのテストスイートがバグの存在を固定している）。

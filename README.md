@@ -43,9 +43,11 @@ Worth knowing before you install it:
   caps a run, and `shoal doctor` warns when your model has no published price
   and the cap therefore cannot fire.
 - **It finds some of the bugs, not all of them.** On shoal's own benchmark —
-  a sample app with seeded bugs and ground-truth labels — the measured
-  detection rate is **71%** (7 seeded bugs, `claude-sonnet-4`). See
-  [shoal-bench](#shoal-bench); you can run it yourself.
+  sample apps with seeded bugs and ground-truth labels — Claude Haiku 5.5 found
+  **49%** of the store app's 7 seeded bugs on average over five runs (43–57%),
+  and **13%** of the forms app's 3 (0–33%). Some it never found in those runs,
+  such as an admin page that needs no sign-in. See [shoal-bench](#shoal-bench);
+  you can run it yourself.
 - **Two runs differ.** Agents are LLM-driven, so this is exploration, not a
   regression suite. Coverage is tracked across runs so successive sessions
   push into unexplored areas rather than repeating each other.
@@ -544,7 +546,7 @@ Each bench run works in a new directory of its own, `logs/bench/<variant>_<runId
 ```bash
 npm run bench                         # store variant
 npm run bench:forms                   # forms variant
-SHOAL_BENCH_MIN=60 npm run bench      # exit non-zero below 60% detection (CI regression gate)
+SHOAL_BENCH_MIN=40 npm run bench      # exit non-zero below 40% detection (CI regression gate)
 BENCH_RECORD=1 npm run bench          # append model score to bench/scores.json
 BENCH_WORKDIR=logs/bench/warm npm run bench   # reuse one directory, so state carries over
 BENCH_RUNS=5 npm run bench            # five runs, each on a fresh copy of the app: mean, range, per-bug counts
@@ -584,10 +586,14 @@ Judge's reasons:
 
 ### Published detection scores
 
-Scores recorded with `BENCH_RECORD=1` (see `bench/scores.json`):
+Scores recorded with `BENCH_RECORD=1` (see `bench/scores.json`). A row with a
+run count is the mean of those runs, with the lowest and highest single run in
+brackets; its precision, findings and unmatched findings are per-run means.
 
 | Variant | Model | Scorer | Detection | Precision | Findings | Unmatched | Date | Config |
 |---|---|---|---:|---:|---:|---:|---|---|
+| store | anthropic/claude-haiku-5-5 | judge (anthropic/claude-haiku-5-5) | 49% (43–57%, 5 runs) | 53% | 9 | 5 | 2026-12-07 | MAX_BROWSERS=3, SHOAL_MODE=full |
+| forms | anthropic/claude-haiku-5-5 | judge (anthropic/claude-haiku-5-5) | 13% (0–33%, 5 runs) | 6% | 7 | 7 | 2026-12-07 | MAX_BROWSERS=3, SHOAL_MODE=full |
 | store | claude-sonnet-4-20250514 | keyword¹ | 71% | —¹ | 11 | —¹ | 2026-08-15 | MAX_BROWSERS=3, default prompts |
 
 ¹ Scored with keywords, before the judge existed, and before the matcher
@@ -597,21 +603,28 @@ unmatched findings. Not comparable to judge-scored rows: on the hand-labeled
 runs in `bench/gold/`, the keyword score was 19–26 points off on average,
 nearly always too high.
 
-> **One configuration, one run.** Read that number as a single sample, not a
-> benchmark: detection rate varies run to run (agents explore
-> non-deterministically), and nothing here says how the swarm behaves on the
-> `forms` variant, on other models, or at other agent counts. Treat it as a
-> regression baseline for *this* configuration until the table has more rows.
+> **One model, five runs.** Agents explore non-deterministically, and single
+> runs of the same configuration scored from 43% to 57% on store and from 0% to
+> 33% on forms. Treat a difference between two rows as real only when it is
+> wider than that spread, and record several runs (`BENCH_RUNS=5`) when you
+> compare. Nothing here yet says how other models or other agent counts do.
+> Treat these rows as a regression baseline for *this* configuration.
+>
+> Which bugs were found, out of five runs: store: cart total 5, missing alt
+> text 5, low contrast 5, delete without confirmation 2, admin without sign-in
+> 0, silent save failure 0, broken help link 0. Forms: error page leaking details 2,
+> empty email accepted 0, missing form labels 0.
 
 **Contributing a score** — run the bench against your provider and open a PR
 with the new `bench/scores.json` entry and matching table row:
 
 ```bash
-BENCH_RECORD=1 npm run bench          # store variant
-BENCH_RECORD=1 npm run bench:forms    # forms variant
+BENCH_RUNS=5 BENCH_RECORD=1 npm run bench          # store variant
+BENCH_RUNS=5 BENCH_RECORD=1 npm run bench:forms    # forms variant
 ```
 
-Each run costs real LLM spend, so cap it: `SHOAL_MAX_USD=2 BENCH_RECORD=1 npm run bench`.
+Each run costs real LLM spend, so cap it: `SHOAL_MAX_USD=2 BENCH_RUNS=5 BENCH_RECORD=1 npm run bench`
+(the cap applies to each run). With Claude Haiku 5.5 a store run cost about $0.06.
 Note the model and agent counts in the `config` field — a score without its
 configuration cannot be compared against anything.
 
