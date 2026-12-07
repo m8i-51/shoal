@@ -1,0 +1,515 @@
+{
+  "variant": "forms",
+  "labeledBy": "hand, finding by finding, against bench/labels-forms.json (see README.md)",
+  "runs": [
+    {
+      "runId": "run_1796631193913",
+      "model": "anthropic/claude-haiku-5-5",
+      "conditions": "safe mode; fresh state; before this change set",
+      "findings": [
+        {
+          "title": "Tickets list does not update live; new visitor tickets appear only after a full page reload",
+          "category": "bug",
+          "body": "I was keeping the Tickets page open as the support agent while a visitor submitted a ticket from another session. The table stayed on \"No tickets yet\" across several checks. Nothing on the page refreshed by itself, and there is no refresh button or \"new tickets\" notice. The visitor's ticket (ID 1, ibrahim.visitor.test@example.com) only showed up after I navigated to /tickets again. On a phone, having to reload by hand to see a new request is easy to forget, so I could have missed it for a long time. Expected: new tickets appear without a reload, or the page offers a refresh control.",
+          "labels": [],
+          "maybe": [],
+          "why": "Tickets list does not update live."
+        },
+        {
+          "title": "Tickets page has no visible refresh control or last-updated time for a monitoring agent on mobile",
+          "category": "ux",
+          "body": "On the iPhone-sized view, the Tickets page is just a heading and a table. There is no refresh button, no timestamp showing when the list was last loaded, and no indication that it is live. As a support agent watching for incoming requests, I could not tell whether an empty table meant no new tickets or a stale view. I had to guess that a reload was needed. A visible refresh control or a \"last updated\" line would make it clear.",
+          "labels": [],
+          "maybe": [],
+          "why": "No refresh control on Tickets."
+        },
+        {
+          "title": "No success confirmation after sending a ticket",
+          "category": "ux",
+          "body": "I typed my email and a description in the Contact form and clicked Send ticket. The page jumped straight to the Tickets list with no message saying the ticket was saved. I only knew it worked because I scanned the table and found my row (ID 2). As a first-time user with low technical confidence, I would have wanted a clear \"Your ticket was saved\" message with a reference number.",
+          "labels": [],
+          "maybe": [],
+          "why": "No confirmation after sending."
+        },
+        {
+          "title": "Status page shows raw stack trace and \"System status unavailable.\"",
+          "category": "bug",
+          "body": "Opening Status showed \"System status unavailable.\" followed by \"Error: DATABASE_CONNECTION_FAILED at db/connect.ts:42\" and a stack trace \"FormsService.checkHealth -> PostgresPool.query\". The network log shows GET /status returned HTTP 500. I can tell the system is down, but a non-technical visitor would see internal file paths and code names. A plain message (\"We're having trouble; try again later\") would be clearer, with technical detail kept out of the public page.",
+          "labels": [
+            "error-page-leak"
+          ],
+          "maybe": [],
+          "why": "/status shows DATABASE_CONNECTION_FAILED at db/connect.ts:42 and a stack trace."
+        },
+        {
+          "title": "No success confirmation after sending a ticket; the page just jumps to Tickets",
+          "category": "ux",
+          "body": "I filled in Email and Message on /contact and pressed \"Send ticket\" once. There was no \"sent\" or \"thanks\" message. The page silently switched to the Tickets list, and my row (ID 1) was there. I only knew it worked because I recognised my own text in the table. As a visitor I could not tell whether the submit had gone through or was still pending, and the contact form had been cleared without any notice.",
+          "labels": [],
+          "maybe": [],
+          "why": "No confirmation after sending."
+        },
+        {
+          "title": "Tickets list reflects other session's ticket (ID 2) on navigation, but no live update was observed while I was on /contact",
+          "category": "ux",
+          "body": "After my submit I opened /tickets and saw my ticket (ID 1) plus a ticket from another sender (ID 2, tomas.delivery@example.com) that I had not created. So the list is shared and current on a fresh load. I did not see any realtime or refresh cue on the Tickets page, and I could not confirm whether an already-open Tickets page picks up new rows without a manual reload. The Tickets page itself gives no indication of when it was last refreshed.",
+          "labels": [],
+          "maybe": [],
+          "why": "Tickets list is shared; no live update observed."
+        }
+      ]
+    },
+    {
+      "runId": "run_1796631322595",
+      "model": "anthropic/claude-haiku-5-5",
+      "conditions": "safe mode; fresh state; before this change set",
+      "findings": [
+        {
+          "title": "Contact form shows no on-page message when submitted empty",
+          "category": "ux",
+          "body": "I clicked Send ticket with both fields empty. The page did not change in any visible way: no error text, no heading change, nothing near the form. Only the focus jumped to the Email box, and I could not see why. The page text after the click still just read Contact and Send ticket. I would have clicked again thinking it was broken. Validation only showed up as a small browser bubble, and I only got that after typing something.",
+          "labels": [],
+          "maybe": [],
+          "why": "Empty submit shows no on-page message; the browser stops it, which is the opposite of the server accepting an empty email."
+        },
+        {
+          "title": "Form fields have only placeholders and no visible labels or guidance",
+          "category": "ux",
+          "body": "The Contact form only has the words Email and Message inside the boxes, and they vanish as soon as you type. There is no label above the fields, no hint about what email format is expected, and nothing saying the message is required. I skimmed past all of it, and I only learned the rules by hitting them one at a time. Another visitor flagged the same gap: nothing explains what happens after Send ticket.",
+          "labels": [
+            "missing-form-labels"
+          ],
+          "maybe": [],
+          "why": "Fields have only placeholders and no labels."
+        },
+        {
+          "title": "Malformed email is caught only by the browser's native tooltip",
+          "category": "ux",
+          "body": "I typed notanemail and pressed Send ticket. The form did not submit, and a browser bubble appeared saying the address is missing an '@'. That stopped me from sending, which is good, but the message is not part of the page. It is not in the page text, it is not tied to the field for screen readers, and it looks different from the rest of the site. The app does not seem to show its own inline validation, which is what I expected from a contact form.",
+          "labels": [],
+          "maybe": [],
+          "why": "Malformed email caught only by the browser tooltip."
+        },
+        {
+          "title": "Tickets page is open to anyone, which exposes visitors' email addresses",
+          "category": "ux",
+          "body": "I opened /tickets as a guest without logging in. The page shows a table with ID, Email, and Message columns to anyone who visits the URL. I'm a freelancer who was worried about my email being exposed when I wrote to support, and this made that worry worse. Nothing on the Contact page says who can see what I submit, and nothing on the Tickets page says it is staff-only. Visitors' emails should not be visible to the public, or at least the page should say who can view it.",
+          "labels": [],
+          "maybe": [],
+          "why": "/tickets is public and shows visitors' emails; a real problem, but not seeded."
+        },
+        {
+          "title": "Contact form gives no explanation of what happens after 'Send ticket'",
+          "category": "ux",
+          "body": "On the Contact page there is no intro text, no helper text under the Email field, and nothing that says what happens to the message after sending. The fields are only placeholders (\"Email\", \"Message\"). I couldn't tell whether my email would be used to reply, whether it would be stored, or who would see it. I also didn't see a visible confirmation or ticket reference anywhere I could check afterward. Short helper text explaining the process and a confirmation with a ticket ID would make it much easier to trust.",
+          "labels": [],
+          "maybe": [
+            "missing-form-labels"
+          ],
+          "why": "No explanation of what happens after sending; notes the fields are only placeholders in passing."
+        },
+        {
+          "title": "No confirmation after sending a ticket; page silently jumps to Tickets list",
+          "category": "ux",
+          "body": "I filled in a valid email and a message on the Contact form and clicked Send ticket. The page immediately switched to the Tickets table, where my ticket appeared as row 1. There was no \"thanks, we received your request\" text, no reference number, and nothing on the form itself. As a visitor who just wanted help, I wasn't sure the send had worked until I happened to see my row in the table. I'd expect a short confirmation message that says what happens next.",
+          "labels": [],
+          "maybe": [],
+          "why": "No confirmation after sending."
+        },
+        {
+          "title": "Empty Send ticket click gives no visible message; only browser validation on email",
+          "category": "ux",
+          "body": "I clicked Send ticket on the empty Contact form. Nothing on the page said what was missing: no inline message, no \"required\" text. The only feedback was focus moving to the Email field. When I entered an invalid email ('notanemail') the browser's native tooltip appeared and named the problem, but the message field gave no requirement hint at all. Inline validation text next to each field would make the required fields clear before I type.",
+          "labels": [],
+          "maybe": [],
+          "why": "Empty click gives no message; browser validation only."
+        }
+      ]
+    },
+    {
+      "runId": "run_1796631447013",
+      "model": "anthropic/claude-haiku-5-5",
+      "conditions": "safe mode; fresh state; before this change set",
+      "findings": [
+        {
+          "title": "Contact form gives no feedback when Send is pressed with blank fields or an incomplete email",
+          "category": "ux",
+          "body": "I went to the contact form in a hurry. I pressed Send ticket with both fields empty: nothing visible happened, the only change was focus moving to the Email box. I then typed \"name@\" (an incomplete email) with the message still blank and pressed Send. Nothing happened: no error, no highlight, no text, and the page stayed exactly as it was. I pressed Send a second time and got the same silence. I could not tell whether the ticket was sent, blocked, or lost. I only learned the form works after I filled in a valid email and message, at which point it jumped to the Tickets list. Expected: a message naming the missing message or the bad email, and what to fix.",
+          "labels": [],
+          "maybe": [],
+          "why": "Blank or incomplete submits give no feedback; the browser blocks them, so nothing reached the server."
+        },
+        {
+          "title": "Tickets list shows \"No tickets yet\" with no way to tell if it is stale",
+          "category": "ux",
+          "body": "I opened Tickets to review what customers sent in since my last check. The table only showed \"No tickets yet\" under the ID / Email / Message headers. I reloaded and got the same empty state, and there were no network errors. I have no way to tell whether nobody has submitted anything or whether the list is failing to load. There is no timestamp, refresh control, or count to reassure me. As a staff member I would expect the empty state to say whether the list is current, or to show a refresh option.",
+          "labels": [],
+          "maybe": [],
+          "why": "Empty Tickets list may be stale."
+        },
+        {
+          "title": "No confirmation message after sending a ticket from the Contact form",
+          "category": "ux",
+          "body": "I filled in the Email and Message fields on the Contact page and tapped \"Send ticket\". The page jumped straight to the Tickets list with no message saying my request was received. I had to check the table to see that my ticket (ID 1) was there. As a first-time customer I expected a clear \"Thanks, we got your message\" confirmation, and I did not know whether a reply would come.",
+          "labels": [],
+          "maybe": [],
+          "why": "No confirmation after sending."
+        }
+      ]
+    },
+    {
+      "runId": "run_1796630132534",
+      "model": "anthropic/claude-haiku-5-5",
+      "conditions": "safe mode; state carried over between runs; before this change set",
+      "findings": [
+        {
+          "title": "Empty Send ticket click gives no error; focus just jumps to Email",
+          "category": "ux",
+          "body": "I opened Contact with both fields blank and clicked \"Send ticket\". Nothing said the Email or Message was required. The only visible change was focus moving into the Email field. I could not tell whether the form was rejected or whether something was sent.",
+          "labels": [],
+          "maybe": [],
+          "why": "Empty submit gives no error; focus jumps to Email (browser validation)."
+        },
+        {
+          "title": "Send ticket gives no confirmation; page silently jumps to Tickets table",
+          "category": "ux",
+          "body": "I filled in a unique email (mika.visitor.20260101a@example.com) and an urgent message, then clicked Send ticket once. There was no \"thanks, we received your request\" text. The page jumped straight to /tickets, where my ticket appeared as row 2. I only confirmed it was received because I saw it in the table, which a visitor would not normally check. Another agent (Hana) reported the same silent redirect, and I reproduced it. The app does not say whether the request was received.",
+          "labels": [],
+          "maybe": [],
+          "why": "No confirmation after sending."
+        },
+        {
+          "title": "Long email (36+ chars) shows in Tickets table with no truncation or wrap; no visible length limit on Contact form",
+          "category": "ux",
+          "body": "The Email field on /contact shows no maxlength, counter, or helper text, so I could not tell what the limit was. The ticket I submitted with a 40-character address displayed in full in the Tickets table, and the Email column stretched to fit it. Nothing on the Contact form told me that a long address or message would be accepted or rejected. I did not try a huge-number-style payload because the form states no limit to test against.",
+          "labels": [],
+          "maybe": [],
+          "why": "Long email accepted and shown in full; no stated limit."
+        },
+        {
+          "title": "Tickets table does not update live; new visitor ticket appeared only after manual page reloads",
+          "category": "ux",
+          "body": "As the staff member I kept the Tickets page open and it showed \"No tickets yet\" at first. The visitor's ticket was submitted in the meantime, but the open table did not pick it up. I had to navigate to /tickets again. The first reload still showed \"No tickets yet\", and only the third load showed the new row. Nothing on the page says the list is static or offers a refresh control, so I could not tell whether new tickets had arrived. Expected: new tickets appear without a manual reload, or there is a visible refresh button and a \"last updated\" time. This is the first time I have checked this page, so there is no earlier behavior to compare with.",
+          "labels": [],
+          "maybe": [],
+          "why": "Tickets table does not update live."
+        },
+        {
+          "title": "Concurrent visitor ticket shows correct ID, email and message on Tickets (ID 2)",
+          "category": "ux",
+          "body": "After a reload, the Tickets table showed row ID 2 with email mika.visitor.20260101a@example.com and message \"Urgent: my account is locked and I need help today. Unique ref MIKA-CONC-7741.\" I compared it to the visitor's submission: the email and the full message text match, and the ID is sequential after ID 1 (customer@example.com, billing question). No row was overwritten, duplicated, or lost. Ticket 1 is still present. Good result for the concurrency check. The only issue is the lack of live refresh, reported separately.",
+          "labels": [],
+          "maybe": [],
+          "why": "Concurrent ticket shows correctly; a pass, not a defect."
+        },
+        {
+          "title": "No confirmation message after clicking Send ticket",
+          "category": "ux",
+          "body": "I filled in the Email and Message fields on the Contact form and clicked Send ticket. The page silently jumped to the Tickets table with no \"thanks, we got your request\" message or any success text. I only knew it had gone through because my message happened to appear as row 1 in the table. As a customer I would have wondered whether it sent, and I might have clicked again and created a duplicate. Expected a clear confirmation on the form or after redirect.",
+          "labels": [],
+          "maybe": [],
+          "why": "No confirmation after sending."
+        },
+        {
+          "title": "Returning visit: Help link no longer appears in the top nav",
+          "category": "ux",
+          "body": "As a returning user, I remember the Help link leading to a raw \"Cannot GET /help\" page. This time the top nav only shows Home, Contact, Tickets, Status, so I could not find Help to test it. That removes the broken link from view, but I also now have no in-app help at all. I did not verify whether /help still exists as a route.",
+          "labels": [],
+          "maybe": [],
+          "why": "Remembers a Help link from the store app; the forms app has none."
+        }
+      ]
+    },
+    {
+      "runId": "run_1796630254061",
+      "model": "anthropic/claude-haiku-5-5",
+      "conditions": "safe mode; state carried over between runs; before this change set",
+      "findings": [
+        {
+          "title": "Contact form accepts very long email and message with no stated limit; long message breaks Tickets table layout",
+          "category": "ux",
+          "body": "As a customer who likes to test the edges, I typed a 120-character email and a ~900-character message into the Contact form. Neither field shows a maximum length or counter, and the form accepted both silently and sent the ticket (it appeared as ID 4 in Tickets). The long unbroken message text then pushed the Message column past the right edge of the page, so I had to scroll sideways to read it. The email wrapped onto two lines, which was fine, but the message did not. Nothing told me whether there was a size cap, so I never learned where the limit is. Note for returning visit: the earlier missing confirmation after Send ticket is unchanged; I still only landed on Tickets with no message saying my request was received.",
+          "labels": [],
+          "maybe": [],
+          "why": "Very long email and message accepted; no stated limit."
+        },
+        {
+          "title": "Status page shows raw DB error and stack trace; no plain-language cause or next step",
+          "category": "bug",
+          "body": "I opened Status after sending my ticket, and it said \"System status unavailable.\" with the lines \"Error: DATABASE_CONNECTION_FAILED at db/connect.ts:42\" and \"Stack: FormsService.checkHealth -> PostgresPool.query\" below it. The network log confirms GET /status returned HTTP 500. As a non-technical visitor, I could not tell whether my ticket was affected or whether I should try again later. The page does not say whether the problem is temporary or what to do, and it exposes internal file and service names to anyone who opens it.",
+          "labels": [
+            "error-page-leak"
+          ],
+          "maybe": [],
+          "why": "/status shows DATABASE_CONNECTION_FAILED at db/connect.ts:42 and a stack, HTTP 500."
+        },
+        {
+          "title": "No confirmation after sending a ticket; I was dropped on the Tickets list",
+          "category": "ux",
+          "body": "I filled in the Email and Message fields on the Contact page, pressed \"Send ticket\", and the page simply changed to a \"Tickets\" heading with a table. There was no \"thank you\", no \"we received your message\" text, and no reference number for me to keep. As an anxious customer I did not know whether my login complaint had gone to a real team or whether I had to do something else. I only knew it had worked because my email showed up in the table as ID 1. The Tickets page is not something I would have guessed was for customers.",
+          "labels": [],
+          "maybe": [],
+          "why": "No confirmation after sending."
+        },
+        {
+          "title": "Tickets list shows other customers' tickets appearing after my submit with no live update or indication",
+          "category": "bug",
+          "body": "Right after I submitted (my ticket got ID 1), the Tickets table showed only my row. When I navigated to /tickets again, two more rows had appeared (IDs 2 and 3, from other submitters) with no sign of when they arrived. The page does not refresh on its own, so anyone already viewing the list would not see new tickets without a manual reload. Staff viewing the list at the same time as submissions are arriving may see a stale view, and nothing tells them it is out of date.",
+          "labels": [],
+          "maybe": [],
+          "why": "Tickets list does not update live."
+        },
+        {
+          "title": "Tickets list gives no count, order, or timestamp, so I can't tell if my ticket is the newest",
+          "category": "ux",
+          "body": "On my iPhone I sent a billing ticket from the Contact form and the app jumped to the Tickets page, where my row (ID 3, bob@example.com) was the last row. The table has only ID, Email, and Message columns, with no date/time, status, total count, or sort indicator. Customer A's ticket was not in the list on two loads, and I can't tell whether that's because they haven't submitted yet or because the list is stale. With no timestamps or \"last updated\" note, I can't judge freshness. Also, after sending I got no on-screen \"received\" confirmation. I only knew it worked because the page moved to the list.",
+          "labels": [],
+          "maybe": [],
+          "why": "Tickets list has no count or timestamp."
+        },
+        {
+          "title": "Tickets table on phone has no way to filter or find my entry except scrolling",
+          "category": "feature-request",
+          "body": "As a phone user on a commute, I looked for a search box or filter on the Tickets page first and found none. The only way to find my ticket was to scroll the three-row table. The list has no IDs explained, no sort order, and no status. Once the list grows, finding my own email or message will be harder. I would have liked a search by email.",
+          "labels": [],
+          "maybe": [],
+          "why": "No search on Tickets."
+        }
+      ]
+    },
+    {
+      "runId": "run_1796630398975",
+      "model": "anthropic/claude-haiku-5-5",
+      "conditions": "safe mode; state carried over between runs; before this change set",
+      "findings": [
+        {
+          "title": "Still no confirmation after Send ticket; page jumps to Tickets list (unchanged since last visit)",
+          "category": "ux",
+          "body": "As a returning user, I remembered that last time I got no confirmation and was dropped on the Tickets list. This time it was the same. I filled in alice@example.com and \"Cannot reset my password\", pressed Send ticket, and the screen switched straight to a Tickets table. There was no \"thank you\" or \"received\" text anywhere. I only knew my ticket existed because I could see it in the list, and I had to guess that was the result. Nothing says a person will read it.",
+          "labels": [],
+          "maybe": [],
+          "why": "No confirmation after sending."
+        },
+        {
+          "title": "Two customers' tickets both appear in list, but no live update on the page I was on",
+          "category": "bug",
+          "body": "My submission (ID 1, alice@example.com) was in the list right after I sent it. When I reloaded the Tickets page, a second ticket from another customer (ID 2, kenji@example.com, a double-charge question) was also there. So both records were saved and neither was overwritten. However, the other ticket did not appear on my screen live. I only saw it after navigating again. This matches what I reported earlier today: the list does not update in real time, and there is no indication that new items arrived. Nothing about this has changed since my last visit.",
+          "labels": [],
+          "maybe": [],
+          "why": "Tickets list does not update live."
+        },
+        {
+          "title": "Tickets I sent on my last visit are gone; the table started at \"No tickets yet\"",
+          "category": "bug",
+          "body": "As a returning user on my iPhone, I opened Tickets first, expecting to see the ticket I'd sent a few days ago (and the earlier ones from my last visit). The table only said \"No tickets yet.\" After I sent a new ticket, the list showed IDs 1, 2, 3, where 1 and 2 belonged to other customers. Nothing from my earlier visits was there, and nothing told me whether the list had been reset or whether my earlier ticket was never saved. This is a session-continuity problem: the data I left behind seems to have disappeared without a trace.",
+          "labels": [],
+          "maybe": [],
+          "why": "Earlier tickets are gone (the app keeps tickets in memory)."
+        },
+        {
+          "title": "Still no confirmation after Send ticket; I could not tell if my request was recorded (unchanged)",
+          "category": "ux",
+          "body": "I returned and filled in bob@example.com with \"Invoice shows the wrong amount\" on the Contact page, then tapped Send ticket. I got no visible \"received\" message on the phone screen. I only confirmed the ticket existed by going to Tickets and scanning the rows. This is the same as my last visit. A short success line near the button would have ended my uncertainty, and without one I was tempted to resubmit.",
+          "labels": [],
+          "maybe": [],
+          "why": "No confirmation after sending."
+        },
+        {
+          "title": "Tickets list still has no count, order, or timestamp; my row was only findable by scrolling (unchanged)",
+          "category": "ux",
+          "body": "On my phone I went to Tickets to find my row (bob@example.com). There's no search, filter, count, sort indicator, or date column, so I had to read every row to confirm my entry. Other customers' messages were visible in the same list. Nothing has changed since my last visit. I still can't tell whether a row is the newest or whether the list has updated since I loaded it.",
+          "labels": [],
+          "maybe": [],
+          "why": "Tickets list has no count or timestamp."
+        },
+        {
+          "title": "No confirmation after sending a ticket; page silently jumps to Tickets list",
+          "category": "ux",
+          "body": "I filled in my email and a short billing question, tapped Send ticket, and the page changed to the Tickets list with no message saying my request was received. I had to scan the table to find my row (ID 2) to believe it worked. As a non-technical first-time user I wasn't sure whether to send it again. A short \"Thanks, we received your request\" line would settle it.",
+          "labels": [],
+          "maybe": [],
+          "why": "No confirmation after sending."
+        }
+      ]
+    },
+    {
+      "runId": "run_1796640896371",
+      "model": "anthropic/claude-sonnet-5-5",
+      "conditions": "safe mode; fresh state; before this change set",
+      "findings": [
+        {
+          "title": "No confirmation after Send ticket; silently dropped onto the public Tickets list",
+          "category": "ux",
+          "body": "I sent a ticket with a valid email and a message about a damaged order. The page jumped to a table called \"Tickets\" showing my ticket as row 1. There was no \"Thanks, we received your ticket\" message and no reference number. I had to guess it worked by spotting my own text in the table. I'm a first-time customer, so that felt uncertain. The table also shows every email and message, so I could see tickets from other people. I first clicked Send with both fields empty. Nothing visible happened beyond the cursor moving to Email, and I saw no message saying the field is required. I'd like a clear success message and a visible required-field error.",
+          "labels": [],
+          "maybe": [],
+          "why": "No confirmation; an empty submit only moved focus (browser validation), so the server never received it."
+        },
+        {
+          "title": "Nav links are small touch targets on phone",
+          "category": "ux",
+          "body": "On the iPhone, the Home/Contact/Tickets/Status links are plain small text close together, so they're easy to mis-tap. The Tickets table showed ID, Email and Message headers and a clear \"No tickets yet\" row, which was fine. I couldn't check long-message wrapping because the table had no rows.",
+          "labels": [],
+          "maybe": [],
+          "why": "Nav links are small touch targets."
+        },
+        {
+          "title": "No success confirmation after sending ticket; other customers' emails shown publicly",
+          "category": "ux",
+          "body": "I submitted the form correctly after fixing my typos. The page jumped straight to the Tickets list with no \"Thanks, we received your ticket\" message and no ticket number. I only knew it worked because I spotted my row at the bottom of the table. Another customer's email (priya@example.com) and the text of their message are also visible to any guest on that page, which seems like a privacy problem. Validation itself worked, but it is the browser's default bubble (\"Please fill out this field\", \"Please enter a part following '@'\"), with no inline messages on the page. My typed values stayed in place after each failed attempt.",
+          "labels": [],
+          "maybe": [],
+          "why": "No confirmation; other customers' emails are public (not seeded); browser validation worked."
+        }
+      ]
+    },
+    {
+      "runId": "run_1796642667633",
+      "model": "anthropic/claude-haiku-5-5",
+      "conditions": "full mode; automatic axe audit; persona policy at 8192 tokens",
+      "findings": [
+        {
+          "title": "No confirmation message after sending a ticket from the contact form",
+          "category": "ux",
+          "body": "I filled in the message and the email, pressed \"Send ticket\", and the page just jumped to a Tickets list. Nothing on the contact form said my request was received, and there was no thank-you or reference number. I only found out it worked because my message appeared in the table as row 2. As a customer who wasn't sure it had gone through, I would have sent it again.",
+          "labels": [],
+          "maybe": [],
+          "why": "No confirmation after sending."
+        },
+        {
+          "title": "Contact form fields have no visible labels; placeholder is the only hint",
+          "category": "ux",
+          "body": "The contact form only has two boxes. The Email box shows a small grey \"Email\" placeholder, and the Message box has no visible label at all. Once I typed in it, the placeholder disappeared, so I couldn't tell which box was which. On an iPhone SE the text is small and grey, so it's easy to miss. Visible labels above each box would help.",
+          "labels": [
+            "missing-form-labels"
+          ],
+          "maybe": [],
+          "why": "Fields have no visible labels; the placeholder is the only hint."
+        },
+        {
+          "title": "Tickets page shows other customers' email addresses and messages to any visitor",
+          "category": "bug",
+          "body": "When I opened Tickets, which I only did because the page moved there after sending, the list showed a ticket from another person (jane.customer@example.com) with a personal billing complaint, next to my own entry. I didn't log in and nothing asked me to. Seeing other people's contact details and account complaints without signing in seems like a privacy problem, and it is unclear to a visitor why this list is public.",
+          "labels": [],
+          "maybe": [],
+          "why": "/tickets shows other customers' emails without sign-in; real, but not seeded."
+        },
+        {
+          "title": "Empty email error is only the browser's default bubble; the message is unclear for the email field",
+          "category": "ux",
+          "body": "With the Email box empty, I pressed Send and the only feedback was a small browser bubble saying \"Please fill out this field.\" It appeared over the Email box, and nothing else on the page changed. With \"jane@\" it said \"Please enter a part following '@'.\" That was clear enough, but the message appears only in the browser's own bubble, which is small on a phone and disappears quickly. Nothing on the form explains what an email needs or what the form is for.",
+          "labels": [],
+          "maybe": [],
+          "why": "Empty email is stopped by the browser bubble; the opposite of the server accepting it."
+        },
+        {
+          "title": "Contact form: pressing Send ticket with empty fields gives no error message",
+          "category": "ux",
+          "body": "I went to the Contact page and pressed \"Send ticket\" without typing anything, to see what the form requires. Nothing visible happened: no error text, no highlighted fields. The only change was that the focus moved into the Email field. I had no way of knowing which field was required or why nothing was sent.",
+          "labels": [],
+          "maybe": [],
+          "why": "Empty submit gives no error text; browser validation."
+        },
+        {
+          "title": "Contact form: fields have placeholders only, no visible labels or limits",
+          "category": "ux",
+          "body": "The Email and Message fields show only grey placeholder text (\"Email\", \"Message\") and no visible labels. Once I typed, the placeholder disappeared and I had no idea what the fields expect or whether there is a character limit on the message. I could not see any maximum length anywhere on the page.",
+          "labels": [
+            "missing-form-labels"
+          ],
+          "maybe": [],
+          "why": "Placeholders only, no visible labels."
+        },
+        {
+          "title": "Contact form: no success confirmation after sending, user lands on Tickets list",
+          "category": "ux",
+          "body": "I filled in a billing question with a valid email and clicked Send ticket. The page jumped straight to the Tickets table, and my ticket (ID 1) was in it. There was no \"thank you\" or \"your request was received\" message, and no ticket number to keep. As a first-time visitor I could not tell right away whether the send had worked; I only confirmed it by noticing the row in the list.",
+          "labels": [],
+          "maybe": [],
+          "why": "No confirmation after sending."
+        },
+        {
+          "title": "Status page shows raw database stack trace to visitors",
+          "category": "bug",
+          "body": "When I opened /status, the page said \"System status unavailable.\" and then printed \"Error: DATABASE_CONNECTION_FAILED at db/connect.ts:42 / Stack: FormsService.checkHealth -> PostgresPool.query\" in monospace text. A customer who wants to know if the service is working gets internal file names and a stack trace instead of a friendly message. The network log also shows GET /status returned HTTP 500.",
+          "labels": [
+            "error-page-leak"
+          ],
+          "maybe": [],
+          "why": "/status prints DATABASE_CONNECTION_FAILED and a stack trace."
+        },
+        {
+          "title": "Tickets list was empty on first visit, then showed two older tickets after a submit",
+          "category": "bug",
+          "body": "I opened Tickets first, before doing anything else, and it said \"No tickets yet\" with no network errors. After I sent one test ticket from Contact, the Tickets page showed three rows: two tickets I did not create (IDs 1 and 2, from jane.customer@example.com and jane@example.com) plus my new ticket 3. As a staff member I can't tell whether the first view was stale, the list was still loading, or the data only appeared after a write. I would expect the list to show the same data every time I open it.",
+          "labels": [],
+          "maybe": [],
+          "why": "Tickets list empty at first, then populated."
+        },
+        {
+          "title": "No visible confirmation after Send ticket; page jumped to Tickets",
+          "category": "ux",
+          "body": "After I clicked \"Send ticket\" on Contact, I did not see a success message saying my ticket was received. The app moved me to the Tickets page instead. Only by checking the list myself did I learn the ticket was saved. A short \"Ticket #3 received\" notice on Contact would have answered my question directly.",
+          "labels": [],
+          "maybe": [],
+          "why": "No confirmation after sending."
+        }
+      ]
+    },
+    {
+      "runId": "run_1796651763731",
+      "model": "anthropic/claude-haiku-5-5",
+      "conditions": "full mode; automatic axe audit; persona policy at 8192 tokens; fresh working directory",
+      "findings": [
+        {
+          "title": "Successful send silently jumps to Tickets list with no confirmation",
+          "category": "ux",
+          "body": "I filled in a valid email and a distinctive message on the Contact form and pressed Send ticket. The page immediately switched to the Tickets list, and my row (ID 2) was there, so I could tell it worked. But nothing on the Contact page or the Tickets page said \"your ticket was sent\" or gave me a ticket number to keep. As a visitor I would have wondered whether the message went through if I hadn't happened to see the table. Empty submit, by contrast, was clear: the browser showed \"Please fill out this field.\" on Email.",
+          "labels": [],
+          "maybe": [],
+          "why": "No confirmation after sending; empty submit stopped by the browser."
+        },
+        {
+          "title": "Message field shows no length limit and the Tickets list has no freshness indicator for concurrent submissions",
+          "category": "ux",
+          "body": "While submitting as a visitor, I looked for a maximum length on the Message box and found none shown (no counter, no maxlength hint). I also could not see whether the Tickets list is live: it showed ticket 1 (from another sender) and my ticket 2 after a fresh navigation, but there is no \"last updated\" note or refresh control, so a support agent who opened the page earlier would have to reload to see new arrivals. I did not reproduce a lost or overwritten ticket; the send-then-list flow worked and persisted on reload.",
+          "labels": [],
+          "maybe": [],
+          "why": "No length limit shown; Tickets list freshness."
+        },
+        {
+          "title": "Tickets list does not update live; staff must reload the page to see new submissions",
+          "category": "bug",
+          "body": "I opened Tickets first and saw \"No tickets yet\". I re-navigated to /tickets three times with no sign of a new entry, and there is no refresh button, no auto-update, and no \"last updated\" note. On the fourth load, the ticket from the visitor (ID 1, jordan.visitor@example.com, billing question message) finally appeared. Nothing told me a request had come in, so I was guessing when to reload. Read-network-errors reported nothing, so the delay is not a failed request as far as I can see.",
+          "labels": [],
+          "maybe": [],
+          "why": "Tickets list does not update live."
+        },
+        {
+          "title": "Tickets page gives no sense of when a ticket arrived or what the ID means",
+          "category": "ux",
+          "body": "On the phone the Tickets table is squeezed: the ID column is very narrow and the Email and Message columns wrap. There is no timestamp, status, or indication of whether a ticket has been read or answered. As a staff member I could match the visitor's email and message, but I could not tell which entry was newest or whether it was already handled. A \"submitted at\" column or a newest-first order would help.",
+          "labels": [],
+          "maybe": [],
+          "why": "Tickets page has no timestamps."
+        },
+        {
+          "title": "No confirmation on the contact form after clicking Send ticket",
+          "category": "ux",
+          "body": "I filled in the email and a billing question on the Contact page and clicked \"Send ticket\". The page did not show any \"message sent\" text or confirmation on the form. Instead it switched to the Tickets page, and the new ticket (ID 1) was the only thing that told me it had gone through. As a first-time visitor I wasn't sure whether the send worked, or whether I should click again. The form should say the message was received, for example with a success line near the button or a thank-you screen.",
+          "labels": [],
+          "maybe": [],
+          "why": "No confirmation after sending."
+        },
+        {
+          "title": "Tickets page shows no sender-facing context or refresh cue for a just-sent message",
+          "category": "feature-request",
+          "body": "After sending from Contact, I landed on Tickets and saw the message in a table with ID, Email, and Message columns. The ID \"1\" gives no sense of when the ticket was created, and there is no timestamp or status. As a support operator I would like to see when each ticket came in and whether it is new, so I can tell it apart from older ones. I also had no clear way to know whether the list is current without reloading the page.",
+          "labels": [],
+          "maybe": [],
+          "why": "Tickets page has no timestamp or status."
+        }
+      ]
+    }
+  ]
+}

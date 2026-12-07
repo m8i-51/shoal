@@ -547,29 +547,54 @@ npm run bench:forms                   # forms variant
 SHOAL_BENCH_MIN=60 npm run bench      # exit non-zero below 60% detection (CI regression gate)
 BENCH_RECORD=1 npm run bench          # append model score to bench/scores.json
 BENCH_WORKDIR=logs/bench/warm npm run bench   # reuse one directory, so state carries over
+BENCH_JUDGE=0 npm run bench           # score with keywords only, no judge call
+npm run bench:agreement               # check both scorers against the hand-labeled findings in bench/gold/
 ```
 
-The scorer matches findings to labels and prints a detection report:
+**How a run is scored.** An LLM judge (`bench/judge.ts`) reads the run's findings in one call and decides which seeded bug, if any, each one reports. A finding counts only when it describes the defect itself, the same broken behavior on that screen: mentioning "admin", or saying a help page "would help", is not a detection. The judge is the provider's default model (`claude-haiku-5-5` on Anthropic) whatever `LLM_MODEL` says, so comparing two models does not also change who grades them; `BENCH_JUDGE_MODEL` picks another. With Haiku it costs about $0.001 a run.
+
+The older keyword scorer is printed next to the judge, and counts instead when the judge cannot answer. It counts a label when any one of the label's keywords appears anywhere in a finding, so it over-counts. `bench/gold/` holds 136 findings from 19 real runs, labeled by hand, and `npm run bench:agreement` grades them with both scorers (one judge call per run). Last measured, with Claude Haiku 5.5 as the judge over three passes:
+
+| | Judge | Keyword |
+|---|---:|---:|
+| Detected or not, per run and seeded bug, agreeing with the hand labels | 98–100% | 71–81% |
+| Precision: findings counted for a seeded bug that really report it | 98–100% | 33–38% |
+| Average error in a run's detection rate | 0–4 pt | 19–26 pt |
+
+`SHOAL_BENCH_MIN` and `BENCH_RECORD` use the judge's score when it answered. A run prints:
 
 ```
-Detection rate: 5/7 (71%)
+shoal-bench result (store)
+==================
+Scorer: judge (anthropic/claude-haiku-5-5, ~$0.0011)
+Detection rate: 4/7 (57%)
+Precision: 70% (7/10 findings matched a seeded label)
+Findings: 10 total, 3 not matching any seeded bug
+
   ✓ cart-total-wrong
-      └ "Cart total doesn't match item quantities"
-  ✗ low-contrast (accessibility @ /) — The Buy button text is nearly the same color as its background
+      └ "Cart total does not equal the sum of line subtotals"
+  ✗ broken-help-link (functional @ /help) — The Help link in the navigation returns a 404
+Keyword scorer, for comparison: 5/7 (71%)
+  counted by keywords only: delete-no-confirm
+  counted by the judge only: —
+Judge's reasons:
+  cart-total-wrong ← "Cart total does not equal the sum of line subtotals": Shows the cart total ¥3980 is the sum of unit prices, not the quantity-multiplied subtotals summing to ¥5040.
 ```
 
 ### Published detection scores
 
 Scores recorded with `BENCH_RECORD=1` (see `bench/scores.json`):
 
-| Variant | Model | Detection | Precision | Findings | Unmatched | Date | Config |
-|---|---|---:|---:|---:|---:|---|---|
-| store | claude-sonnet-4-20250514 | 71% | —¹ | 11 | —¹ | 2026-08-15 | MAX_BROWSERS=3, default prompts |
+| Variant | Model | Scorer | Detection | Precision | Findings | Unmatched | Date | Config |
+|---|---|---|---:|---:|---:|---:|---|---|
+| store | claude-sonnet-4-20250514 | keyword¹ | 71% | —¹ | 11 | —¹ | 2026-08-15 | MAX_BROWSERS=3, default prompts |
 
-¹ Scored before the matcher required word boundaries (a substring matcher
-counted "alt" inside "Although" and "total" inside "Totally" as detections),
-and before precision/unmatched were recorded — not comparable to rows scored
-after that fix.
+¹ Scored with keywords, before the judge existed, and before the matcher
+required word boundaries (a substring matcher counted "alt" inside "Although"
+and "total" inside "Totally" as detections) or recorded precision and
+unmatched findings. Not comparable to judge-scored rows: on the hand-labeled
+runs in `bench/gold/`, the keyword score was 19–26 points off on average,
+nearly always too high.
 
 > **One configuration, one run.** Read that number as a single sample, not a
 > benchmark: detection rate varies run to run (agents explore

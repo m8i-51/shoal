@@ -520,28 +520,53 @@ npm run bench:forms                   # forms バリアント
 SHOAL_BENCH_MIN=60 npm run bench      # 検出率 60% 未満で非ゼロ終了（CI の回帰ゲート）
 BENCH_RECORD=1 npm run bench          # モデル別スコアを bench/scores.json に追記
 BENCH_WORKDIR=logs/bench/warm npm run bench   # 同じディレクトリを使い回し、状態を持ち越す
+BENCH_JUDGE=0 npm run bench           # 判定を呼ばず、キーワードだけで採点する
+npm run bench:agreement               # bench/gold/ の手で正解を付けた findings で、2 つの採点方式を確かめる
 ```
 
-スコアラーが findings をラベルと突合し、検出レポートを出力する:
+**採点のしかた。** LLM による判定（`bench/judge.ts`）が、run の findings を 1 回の呼び出しで読み、各 finding がどの仕込みバグを報告しているか（あるいはどれも報告していないか）を決める。数えるのは、その画面で同じ壊れ方をしていると、バグそのものを書いている finding だけ。「admin」という語が出てくるだけの finding や、ヘルプページが「あると助かる」という finding は検出に数えない。判定に使うモデルは `LLM_MODEL` によらずプロバイダの既定モデル（Anthropic なら `claude-haiku-5-5`）なので、2 つのモデルを比べるときに採点する側まで変わることはない。別のモデルにするには `BENCH_JUDGE_MODEL` を指定する。Haiku なら 1 回あたり約 $0.001。
+
+これまでのキーワード採点も判定の横に出し、判定が答えられなかったときはそちらで数える。キーワード採点は、ラベルのキーワードが 1 語でも finding のどこかにあれば検出に数えるので、多めに出る。`bench/gold/` には実際の 19 回分の run から 136 件の findings を入れ、手で正解を付けてある。`npm run bench:agreement` は、これを 2 つの方式で採点して正解と比べる（判定の呼び出しは run ごとに 1 回）。Claude Haiku 5.5 を判定に使い、3 回通した直近の結果:
+
+| | 判定 | キーワード |
+|---|---:|---:|
+| run と仕込みバグの組ごとの「検出したか」が正解と一致した割合 | 98–100% | 71–81% |
+| 精度: 仕込みバグに数えた finding のうち、本当にそれを報告していた割合 | 98–100% | 33–38% |
+| run ごとの検出率と正解との差（平均） | 0–4 pt | 19–26 pt |
+
+`SHOAL_BENCH_MIN` と `BENCH_RECORD` は、判定が答えたときは判定の点を使う。出力の例:
 
 ```
-Detection rate: 5/7 (71%)
+shoal-bench result (store)
+==================
+Scorer: judge (anthropic/claude-haiku-5-5, ~$0.0011)
+Detection rate: 4/7 (57%)
+Precision: 70% (7/10 findings matched a seeded label)
+Findings: 10 total, 3 not matching any seeded bug
+
   ✓ cart-total-wrong
-      └ "Cart total doesn't match item quantities"
-  ✗ low-contrast (accessibility @ /) — The Buy button text is nearly the same color as its background
+      └ "Cart total does not equal the sum of line subtotals"
+  ✗ broken-help-link (functional @ /help) — The Help link in the navigation returns a 404
+Keyword scorer, for comparison: 5/7 (71%)
+  counted by keywords only: delete-no-confirm
+  counted by the judge only: —
+Judge's reasons:
+  cart-total-wrong ← "Cart total does not equal the sum of line subtotals": Shows the cart total ¥3980 is the sum of unit prices, not the quantity-multiplied subtotals summing to ¥5040.
 ```
 
 ### 公開済み検出スコア
 
 `BENCH_RECORD=1` で記録したスコア（`bench/scores.json`）:
 
-| バリアント | モデル | 検出率 | 精度 | Findings | 不一致 | 日付 | 設定 |
-|---|---|---:|---:|---:|---:|---|---|
-| store | claude-sonnet-4-20250514 | 71% | —¹ | 11 | —¹ | 2026-08-15 | MAX_BROWSERS=3, default prompts |
+| バリアント | モデル | 採点 | 検出率 | 精度 | Findings | 不一致 | 日付 | 設定 |
+|---|---|---|---:|---:|---:|---:|---|---|
+| store | claude-sonnet-4-20250514 | keyword¹ | 71% | —¹ | 11 | —¹ | 2026-08-15 | MAX_BROWSERS=3, default prompts |
 
-¹ 単語境界を要求する前のマッチャー（部分文字列マッチで "Although" 内の "alt" や
-"Totally" 内の "total" まで検出扱いにしていた）で採点されたスコアで、精度・不一致数も
-記録されていない。修正後の行とは比較できない。
+¹ 判定ができる前に、キーワードで採点したスコア。単語境界を要求する前のマッチャー
+（部分文字列マッチで "Although" 内の "alt" や "Totally" 内の "total" まで検出扱いにしていた）
+で採点され、精度・不一致数も記録されていない。判定で採点した行とは比較できない。
+`bench/gold/` の手で正解を付けた run では、キーワード採点は正解から平均 19–26 ポイントずれ、
+ほぼいつも高めに出ていた。
 
 > **1 設定・1 回分のサンプルである。** ベンチマークとしてではなく、単一のサンプルとして読むこと。エージェントの探索は非決定的なので検出率は run ごとにぶれるし、`forms` バリアント・他モデル・他のエージェント数での挙動についてはこの表は何も語っていない。行が増えるまでは「この設定に対する回帰ベースライン」として扱うのが正しい。
 

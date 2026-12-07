@@ -9,6 +9,7 @@
  *   BENCH_VARIANT=forms npm run bench     # forms variant
  *   BENCH_RECORD=1 npm run bench          # append score to bench/scores.json
  *   BENCH_WORKDIR=logs/bench/warm npm run bench  # reuse one working directory across runs
+ *   BENCH_JUDGE=0 npm run bench           # score with keywords only (no judge call)
  */
 import { loadShoalEnv } from "../framework/load-env";
 loadShoalEnv({ quiet: process.env.NODE_ENV === "test" });
@@ -16,10 +17,13 @@ import { spawn } from "child_process";
 import * as fs from "fs";
 import * as path from "path";
 import { fileURLToPath } from "url";
-import { loadLabels, loadRunFindings, scoreFindings, formatBenchResult, recordBenchScore } from "./score";
+import { loadLabels, loadRunFindings, formatBenchResult, recordBenchScore } from "./score";
+import { formatJudgeDetails, isJudgeEnabled, judgeFindings, resolveJudgeModel, scoreRun } from "./judge";
 import { labelsPathForVariant, resolveBenchVariant } from "./variants";
 import { createLLMClient } from "../framework/llm-client";
 import { ENV_PRELOADED_VAR } from "../framework/load-env";
+import { getBudgetState } from "../framework/budget";
+import { formatCostUSD } from "../framework/cost";
 import * as log from "../framework/log";
 
 const benchDir = path.dirname(fileURLToPath(import.meta.url));
@@ -132,14 +136,47 @@ async function main() {
 
   const labels = loadLabels(labelsPathForVariant(variant));
   const findings = loadRunFindings(runId, workdir);
-  const result = scoreFindings(findings, labels);
 
-  log.info(`\n${formatBenchResult(result, variant.id)}\n`);
+  let judgeLabel = "";
+  let judge: Parameters<typeof scoreRun>[2];
+  if (isJudgeEnabled()) {
+    const { client, provider } = createLLMClient();
+    const model = resolveJudgeModel();
+    judgeLabel = `${provider}/${model}`;
+    judge = (f, l) => judgeFindings(f, l, { client, model });
+    log.info(`[bench] judging ${findings.length} finding(s) with ${judgeLabel}`);
+  }
+  const spentBefore = getBudgetState().spentUSD;
+  const scored = await scoreRun(findings, labels, judge);
+  const result = scored.primary;
+  const scorer = scored.scorer === "judge" ? `judge:${judgeLabel}` : "keyword";
+
+  if (scored.judgeError) {
+    log.warn(
+      `[bench] the judge (${judgeLabel}) could not score this run, so the keyword score below counts: ${scored.judgeError}. ` +
+        "Set BENCH_JUDGE_MODEL to a model this provider serves, or BENCH_JUDGE=0 to skip the judge.",
+    );
+  }
+  const judgeCost = getBudgetState().sawUnpricedCall
+    ? "cost unknown: no price for this model"
+    : `~${formatCostUSD(getBudgetState().spentUSD - spentBefore)}`;
+  const scorerText = scored.scorer === "judge"
+    ? `judge (${judgeLabel}, ${judgeCost})`
+    : isJudgeEnabled() ? "keyword (judge unavailable)" : "keyword (BENCH_JUDGE=0)";
+  log.info(`\n${[formatBenchResult(result, variant.id, scorerText), ...formatJudgeDetails(scored)].join("\n")}\n`);
 
   const outDir = path.join(process.cwd(), "logs");
   fs.mkdirSync(outDir, { recursive: true });
   const outPath = path.join(outDir, `bench_${variant.id}_${runId}.json`);
-  fs.writeFileSync(outPath, JSON.stringify({ runId, variant: variant.id, workdir, ...result }, null, 2), "utf-8");
+  fs.writeFileSync(
+    outPath,
+    JSON.stringify(
+      { runId, variant: variant.id, workdir, scorer, ...result, keyword: scored.keyword, judgeError: scored.judgeError },
+      null,
+      2,
+    ),
+    "utf-8",
+  );
   log.info(`[bench] result saved: ${outPath}`);
 
   if (process.env.BENCH_RECORD === "1") {
@@ -152,13 +189,15 @@ async function main() {
       config: `MAX_BROWSERS=${process.env.MAX_BROWSERS ?? "3"}, SHOAL_MODE=${process.env.SHOAL_MODE ?? "full"}`,
       precision: result.precision,
       unmatchedFindings: result.unmatchedFindings,
+      scorer,
+      ...(scored.scorer === "judge" ? { keywordDetectionRate: Math.round(scored.keyword.detectionRate * 100) } : {}),
     });
     log.info("[bench] score appended to bench/scores.json");
   }
 
   const min = parseInt(process.env.SHOAL_BENCH_MIN ?? "", 10);
   if (Number.isFinite(min) && result.detectionRate * 100 < min) {
-    log.error(`[bench] detection rate ${Math.round(result.detectionRate * 100)}% is below SHOAL_BENCH_MIN=${min}`);
+    log.error(`[bench] detection rate ${Math.round(result.detectionRate * 100)}% (${scorer}) is below SHOAL_BENCH_MIN=${min}`);
     process.exitCode = 1;
   }
 }

@@ -43,6 +43,6 @@ describe("published bench scores", () => {
     const loaded = loadPublishedScores(scoresPath);
     expect(loaded.entries[0]).toMatchObject({ variant: "store", model: "test-model", detectionRate: 57 });
     const md = formatPublishedScoresMarkdown(loaded);
-    expect(md).toContain("| store | test-model | 57% |");
+    expect(md).toContain("| store | test-model | keyword | 57% |");
   });
 });
