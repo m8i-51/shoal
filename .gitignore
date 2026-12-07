@@ -8,7 +8,8 @@ agents.json
 product-specs/
 coverage/
 .vitest/
-.claude/
+.claude/*
+!.claude/settings.json
 .cursor/
 shoal.config.ts
 schedule.json
