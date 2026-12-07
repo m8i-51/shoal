@@ -689,8 +689,9 @@ Bedrock への呼び出しは Claude in Amazon Bedrock（`bedrock-mantle`）に�
 | スコープ | `LLM_MODEL` の例 | 典型的な `AWS_REGION` |
 |---|---|---|
 | 既定値 | `anthropic.claude-haiku-5-5` | 未設定なら `us-east-1` |
-| 同じエンドポイントの Haiku 4.5 | `anthropic.claude-haiku-4-5` | モデルがあるリージョン |
 | 同じエンドポイントの Sonnet 5 | `anthropic.claude-sonnet-5` | モデルがあるリージョン |
+
+Bedrock で API バージョン `2026-10-21` を受け付けるのは Claude 4.7 以降のモデルだけです。Claude Haiku 4.5、Sonnet 4.5 / 4.6、Opus 4.6 はこのクライアントでは動きません。
 
 コピー用の例は `.env.example` にあります。
 

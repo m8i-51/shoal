@@ -723,8 +723,9 @@ Bedrock calls go to Claude in Amazon Bedrock (`bedrock-mantle`) through `Anthrop
 | Scope | Example `LLM_MODEL` | Typical `AWS_REGION` |
 |---|---|---|
 | Default | `anthropic.claude-haiku-5-5` | `us-east-1` when unset |
-| Haiku 4.5 on the same endpoint | `anthropic.claude-haiku-4-5` | region that hosts the model |
 | Sonnet 5 on the same endpoint | `anthropic.claude-sonnet-5` | region that hosts the model |
+
+On Bedrock, API version `2026-10-21` is accepted only by Claude 4.7 and later models. Claude Haiku 4.5, Sonnet 4.5 / 4.6 and Opus 4.6 do not work with this client.
 
 Copy-paste examples live in `.env.example`.
 
