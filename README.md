@@ -43,9 +43,11 @@ Worth knowing before you install it:
   caps a run, and `shoal doctor` warns when your model has no published price
   and the cap therefore cannot fire.
 - **It finds some of the bugs, not all of them.** On shoal's own benchmark —
-  a sample app with seeded bugs and ground-truth labels — the measured
-  detection rate is **71%** (7 seeded bugs, `claude-sonnet-4`). See
-  [shoal-bench](#shoal-bench); you can run it yourself.
+  sample apps with seeded bugs and ground-truth labels — Claude Haiku 5.5 found
+  **49%** of the store app's 7 seeded bugs on average over five runs (43–57%),
+  and **13%** of the forms app's 3 (0–33%). Some it never found in those runs,
+  such as an admin page that needs no sign-in. See [shoal-bench](#shoal-bench);
+  you can run it yourself.
 - **Two runs differ.** Agents are LLM-driven, so this is exploration, not a
   regression suite. Coverage is tracked across runs so successive sessions
   push into unexplored areas rather than repeating each other.
@@ -311,7 +313,9 @@ shoal gets smarter with each run.
 
 **Swarm signals** — agents in the same run share a blackboard. A `check_swarm_signals` tool shows each agent what the others have just reported; when a signal matches the area an agent is in, it tries to reproduce the problem from its own perspective. Findings corroborated by multiple different personas merge into much stronger issues at triage.
 
-**Environment personas** — a persona's environment is part of who they are. The persona designer can give recruits a real browsing environment — a phone (actual Playwright device emulation with touch and mobile viewport), a non-default locale, dark mode, reduced motion, or a slow 3G connection — matched to the persona's life. Mobile and accessibility findings come from actually experiencing the app in that environment, not from guessing. Browser agents also carry a `run_a11y_audit` tool (axe-core) that measures WCAG violations on the current page, so accessibility findings cite specific rules and elements as evidence.
+**Environment personas** — a persona's environment is part of who they are. The persona designer can give recruits a real browsing environment — a phone (actual Playwright device emulation with touch and mobile viewport), a non-default locale, dark mode, reduced motion, or a slow 3G connection — matched to the persona's life. Mobile and accessibility findings come from actually experiencing the app in that environment, not from guessing. Browser agents also carry a `run_a11y_audit` tool (axe-core) that measures WCAG violations on the current page, so accessibility findings cite specific rules and elements as evidence. Independently of any persona, shoal also runs that audit once on every page the agents reach and files each critical or serious axe rule as one finding listing the pages it failed on — no LLM cost, and it does not depend on an agent choosing to look (`SHOAL_A11Y_AUTO=0` turns it off).
+
+**Server-side validation** — when a `required` field, `type="email"` or a `pattern` makes the browser stop a submit, the click's result says so and names the fields the browser rejected. A browser agent can then submit the same form once more with `submit_without_browser_validation`, which turns off only the browser's own checks (checks the app runs in its own JavaScript still run), and see whether the server checks the same thing. A server that saves the input anyway is a bug the browser was hiding. First-run personas do not get the tool, and in `safe` mode the usual click guard applies to the button.
 
 **Adoption feedback** — when triage files an issue, shoal remembers which perspectives (lenses / scenarios) produced it. On later runs it checks how your team closed those issues — fixed counts as *adopted*, closed as not-planned counts as *rejected* — and feeds the adoption rates back into persona recruitment and scenario design. Perspectives whose findings the team acts on get recruited more; ones that keep getting rejected fade (but never disappear — a rejected finding may just be low priority).
 
@@ -359,7 +363,7 @@ shoal --dir apps/shoal
 shoal serve --env-file apps/shoal/.env
 ```
 
-`--dir` also changes where `test-accounts/`, `logs/`, `findings/`, and `shoal.config.ts` are resolved. `SHOAL_DIR` and `SHOAL_ENV_FILE` are the env-var equivalents.
+`--dir` also changes where `test-accounts/`, `logs/`, `findings/`, and `shoal.config.ts` are resolved. `SHOAL_DIR` and `SHOAL_ENV_FILE` are the env-var equivalents. A program that starts shoal with an environment it has already built can set `SHOAL_ENV_PRELOADED=1`, and shoal does not read `.env` at all; the bench does this for its runs.
 
 `shoal serve` and `shoal mcp` read `.env` once, when they start, and the runs they start use those values. After you edit `.env` (or run `shoal config`), restart them.
 
@@ -375,6 +379,7 @@ shoal serve --env-file apps/shoal/.env
 | `ISSUE_TRACKERS` | — | Comma-separated list of active trackers: `github`, `jira`, `notion`, `backlog`, `asana` |
 | `SHOAL_MODE` | `safe` | Safety mode: `read-only` \| `safe` \| `full` (see below) |
 | `SHOAL_DESTRUCTIVE_PATTERNS` | — | Comma-separated extra regex sources (case-insensitive) appended to `safe` mode's destructive-click detector, on top of the built-in English and Japanese patterns. Invalid entries are skipped with a warning |
+| `SHOAL_A11Y_AUTO` | `1` | Run axe-core once on every page browser agents reach and file critical/serious WCAG violations as findings (`0` to disable). Up to 30 pages per run, no LLM cost |
 | `SHOAL_TRACE` | `1` | Record Playwright traces of browser agent sessions (`0` to disable). Each finding gets a trace chunk at save time (`logs/traces/<run>/<findingId>.zip`); the agent session trace remains at `logs/traces/<run>/<agentId>.zip` |
 | `REFRESH_SPEC` | — | Set to `1` to re-run product discovery |
 | `SHOAL_RETENTION_DAYS` | `30` | Days of `logs/screenshots/run_*` and `logs/traces/run_*` to keep; older run directories are deleted at the start of each run. `0` disables pruning |
@@ -394,7 +399,7 @@ shoal serve --env-file apps/shoal/.env
 - `safe` (default) — creating and editing test data is fine, but agents are instructed to stop before irreversible actions: deleting records, payments, sending emails or invitations. The destructive-click detector recognizes both English and Japanese phrasing (`削除`, `購入する`, `決済`, etc. — set `SHOAL_DESTRUCTIVE_PATTERNS` to add your own) and blocks matching clicks programmatically.
 - `full` — no restrictions. Use only against disposable environments.
 
-In `safe` and `read-only` modes, API tools marked `destructive: true` in your target config are removed from the agents' toolset. The mode can also be selected per run in the dashboard's start dialog.
+In `safe` and `read-only` modes, API tools marked `destructive: true` in your target config are removed from the agents' toolset. `read-only` also removes `submit_without_browser_validation`. The mode can also be selected per run in the dashboard's start dialog.
 
 **Spend cap** — set `SHOAL_MAX_USD` to stop a run once its estimated cost reaches a limit. Turn budgets bound how long each agent explores; this bounds what the whole run can cost.
 
@@ -538,50 +543,92 @@ How well does the swarm actually detect problems? `bench/` ships **two sample ap
 
 Each label includes `lens`, `path`, and `category` metadata for per-area scoring.
 
+The bench runs with `SHOAL_MODE=full` unless you set `SHOAL_MODE` yourself. The target is the seeded app the bench starts on localhost, and `safe` mode blocks clicks some seeded bugs need (a Delete with no confirmation cannot be seen if the Delete click is blocked).
+
+Each bench run works in a new directory of its own, `logs/bench/<variant>_<runId>/`. It starts with no agents, coverage, personas or `shoal.config.ts` from earlier runs or from your project, and its findings, report and screenshots stay in that directory. Set `BENCH_WORKDIR` to reuse one directory across runs and measure what carried-over state changes; with `BENCH_RUNS`, the per-run lines then show it run by run. The run does not read `.env` again (the bench sets `SHOAL_ENV_PRELOADED=1` for it), so a `BASE_URL` or tracker token in your `.env` cannot point it at your real app.
+
 ```bash
 npm run bench                         # store variant
 npm run bench:forms                   # forms variant
-SHOAL_BENCH_MIN=60 npm run bench      # exit non-zero below 60% detection (CI regression gate)
+SHOAL_BENCH_MIN=40 npm run bench      # exit non-zero below 40% detection (CI regression gate)
 BENCH_RECORD=1 npm run bench          # append model score to bench/scores.json
+BENCH_WORKDIR=logs/bench/warm npm run bench   # reuse one directory, so state carries over
+BENCH_RUNS=5 npm run bench            # five runs, each on a fresh copy of the app: mean, range, per-bug counts
+BENCH_JUDGE=0 npm run bench           # score with keywords only, no judge call
+npm run bench:agreement               # check both scorers against the hand-labeled findings in bench/gold/
 ```
 
-The scorer matches findings to labels and prints a detection report:
+**How a run is scored.** An LLM judge (`bench/judge.ts`) reads the run's findings in one call and decides which seeded bug, if any, each one reports. A finding counts only when it describes the defect itself, the same broken behavior on that screen: mentioning "admin", or saying a help page "would help", is not a detection. The judge is the provider's default model (`claude-haiku-5-5` on Anthropic) whatever `LLM_MODEL` says, so comparing two models does not also change who grades them; `BENCH_JUDGE_MODEL` picks another. With Haiku it costs about $0.001 a run.
+
+The older keyword scorer is printed next to the judge, and counts instead when the judge cannot answer. It counts a label when any one of the label's keywords appears anywhere in a finding, so it over-counts. `bench/gold/` holds 136 findings from 19 real runs, labeled by hand, and `npm run bench:agreement` grades them with both scorers (one judge call per run). Last measured, with Claude Haiku 5.5 as the judge over three passes:
+
+| | Judge | Keyword |
+|---|---:|---:|
+| Detected or not, per run and seeded bug, agreeing with the hand labels | 98–100% | 71–81% |
+| Precision: findings counted for a seeded bug that really report it | 98–100% | 33–38% |
+| Average error in a run's detection rate | 0–4 pt | 19–26 pt |
+
+`SHOAL_BENCH_MIN` and `BENCH_RECORD` use the judge's score when it answered. A run prints:
 
 ```
-Detection rate: 5/7 (71%)
+shoal-bench result (store)
+==================
+Scorer: judge (anthropic/claude-haiku-5-5, ~$0.0011)
+Detection rate: 4/7 (57%)
+Precision: 70% (7/10 findings matched a seeded label)
+Findings: 10 total, 3 not matching any seeded bug
+
   ✓ cart-total-wrong
-      └ "Cart total doesn't match item quantities"
-  ✗ low-contrast (accessibility @ /) — The Buy button text is nearly the same color as its background
+      └ "Cart total does not equal the sum of line subtotals"
+  ✗ broken-help-link (functional @ /help) — The Help link in the navigation returns a 404
+Keyword scorer, for comparison: 5/7 (71%)
+  counted by keywords only: delete-no-confirm
+  counted by the judge only: —
+Judge's reasons:
+  cart-total-wrong ← "Cart total does not equal the sum of line subtotals": Shows the cart total ¥3980 is the sum of unit prices, not the quantity-multiplied subtotals summing to ¥5040.
 ```
 
 ### Published detection scores
 
-Scores recorded with `BENCH_RECORD=1` (see `bench/scores.json`):
+Scores recorded with `BENCH_RECORD=1` (see `bench/scores.json`). A row with a
+run count is the mean of those runs, with the lowest and highest single run in
+brackets; its precision, findings and unmatched findings are per-run means.
 
-| Variant | Model | Detection | Precision | Findings | Unmatched | Date | Config |
-|---|---|---:|---:|---:|---:|---|---|
-| store | claude-sonnet-4-20250514 | 71% | —¹ | 11 | —¹ | 2026-08-15 | MAX_BROWSERS=3, default prompts |
+| Variant | Model | Scorer | Detection | Precision | Findings | Unmatched | Date | Config |
+|---|---|---|---:|---:|---:|---:|---|---|
+| store | anthropic/claude-haiku-5-5 | judge (anthropic/claude-haiku-5-5) | 49% (43–57%, 5 runs) | 53% | 9 | 5 | 2026-12-07 | MAX_BROWSERS=3, SHOAL_MODE=full |
+| forms | anthropic/claude-haiku-5-5 | judge (anthropic/claude-haiku-5-5) | 13% (0–33%, 5 runs) | 6% | 7 | 7 | 2026-12-07 | MAX_BROWSERS=3, SHOAL_MODE=full |
+| store | claude-sonnet-4-20250514 | keyword¹ | 71% | —¹ | 11 | —¹ | 2026-08-15 | MAX_BROWSERS=3, default prompts |
 
-¹ Scored before the matcher required word boundaries (a substring matcher
-counted "alt" inside "Although" and "total" inside "Totally" as detections),
-and before precision/unmatched were recorded — not comparable to rows scored
-after that fix.
+¹ Scored with keywords, before the judge existed, and before the matcher
+required word boundaries (a substring matcher counted "alt" inside "Although"
+and "total" inside "Totally" as detections) or recorded precision and
+unmatched findings. Not comparable to judge-scored rows: on the hand-labeled
+runs in `bench/gold/`, the keyword score was 19–26 points off on average,
+nearly always too high.
 
-> **One configuration, one run.** Read that number as a single sample, not a
-> benchmark: detection rate varies run to run (agents explore
-> non-deterministically), and nothing here says how the swarm behaves on the
-> `forms` variant, on other models, or at other agent counts. Treat it as a
-> regression baseline for *this* configuration until the table has more rows.
+> **One model, five runs.** Agents explore non-deterministically, and single
+> runs of the same configuration scored from 43% to 57% on store and from 0% to
+> 33% on forms. Treat a difference between two rows as real only when it is
+> wider than that spread, and record several runs (`BENCH_RUNS=5`) when you
+> compare. Nothing here yet says how other models or other agent counts do.
+> Treat these rows as a regression baseline for *this* configuration.
+>
+> Which bugs were found, out of five runs: store: cart total 5, missing alt
+> text 5, low contrast 5, delete without confirmation 2, admin without sign-in
+> 0, silent save failure 0, broken help link 0. Forms: error page leaking details 2,
+> empty email accepted 0, missing form labels 0.
 
 **Contributing a score** — run the bench against your provider and open a PR
 with the new `bench/scores.json` entry and matching table row:
 
 ```bash
-BENCH_RECORD=1 npm run bench          # store variant
-BENCH_RECORD=1 npm run bench:forms    # forms variant
+BENCH_RUNS=5 BENCH_RECORD=1 npm run bench          # store variant
+BENCH_RUNS=5 BENCH_RECORD=1 npm run bench:forms    # forms variant
 ```
 
-Each run costs real LLM spend, so cap it: `SHOAL_MAX_USD=2 BENCH_RECORD=1 npm run bench`.
+Each run costs real LLM spend, so cap it: `SHOAL_MAX_USD=2 BENCH_RUNS=5 BENCH_RECORD=1 npm run bench`
+(the cap applies to each run). With Claude Haiku 5.5 a store run cost about $0.06.
 Note the model and agent counts in the `config` field — a score without its
 configuration cannot be compared against anything.
 

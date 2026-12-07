@@ -151,7 +151,7 @@ describe("formatPublishedScoresMarkdown", () => {
       ],
     };
     const md = formatPublishedScoresMarkdown(scores);
-    expect(md).toContain("| store | claude-sonnet-4-20250514 | 71% | — | 11 | — | 2026-08-15 | — |");
+    expect(md).toContain("| store | claude-sonnet-4-20250514 | keyword | 71% | — | 11 | — | 2026-08-15 | — |");
   });
 
   it("precision / unmatchedFindings があるエントリはパーセント/件数で表示する", () => {
@@ -170,7 +170,7 @@ describe("formatPublishedScoresMarkdown", () => {
       ],
     };
     const md = formatPublishedScoresMarkdown(scores);
-    expect(md).toContain("| store | claude-sonnet-4-5 | 80% | 70% | 10 | 3 | 2026-09-03 | — |");
+    expect(md).toContain("| store | claude-sonnet-4-5 | keyword | 80% | 70% | 10 | 3 | 2026-09-03 | — |");
   });
 
   it("precision が null のエントリ（手編集などで紛れ込んだ場合）は — を表示する（0% にはしない）", () => {
@@ -181,7 +181,27 @@ describe("formatPublishedScoresMarkdown", () => {
       ],
     };
     const md = formatPublishedScoresMarkdown(scores);
-    expect(md).toContain("| store | claude-sonnet-4-5 | 0% | — | 0 | — | 2026-09-03 | — |");
+    expect(md).toContain("| store | claude-sonnet-4-5 | keyword | 0% | — | 0 | — | 2026-09-03 | — |");
+  });
+});
+
+describe("formatPublishedScoresMarkdown の Scorer 列", () => {
+  it("judge で採点したエントリは判定に使ったモデルを出す", () => {
+    const md = formatPublishedScoresMarkdown({
+      updatedAt: "2026-12-07",
+      entries: [{
+        variant: "forms", model: "anthropic/claude-haiku-5-5", detectionRate: 67, totalFindings: 6, runDate: "2026-12-07",
+        precision: 0.5, unmatchedFindings: 3, scorer: "judge:anthropic/claude-haiku-5-5", keywordDetectionRate: 33,
+      }],
+    });
+    expect(md).toContain("| forms | anthropic/claude-haiku-5-5 | judge (anthropic/claude-haiku-5-5) | 67% | 50% | 6 | 3 | 2026-12-07 | — |");
+  });
+});
+
+describe("formatBenchResult の scorer 表示", () => {
+  it("scorer を渡すと何で採点したかを出す", () => {
+    const text = formatBenchResult(scoreFindings([], labels), "store", "judge (claude-haiku-5-5)");
+    expect(text).toContain("Scorer: judge (claude-haiku-5-5)");
   });
 });
 

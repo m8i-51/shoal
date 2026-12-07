@@ -40,8 +40,10 @@ npm install -g @m8i-51/shoal && shoal init && shoal
   `SHOAL_MAX_USD` で run 単位の上限を設定でき、価格が公開されていないモデルで
   上限が発火できない場合は `shoal doctor` が警告する。
 - **見つかるのは一部で、全部ではない。** shoal 自身のベンチマーク（バグを仕込んだ
-  サンプルアプリと正解ラベル）での実測検出率は **71%**（仕込んだバグ 7 件、
-  `claude-sonnet-4`）。[shoal-bench](#shoal-bench) 参照 — 自分でも回せる。
+  サンプルアプリと正解ラベル）で Claude Haiku 5.5 を 5 回ずつ回した平均は、store
+  アプリ（仕込んだバグ 7 件）で **49%**（43–57%）、forms アプリ（3 件）で **13%**
+  （0–33%）。サインインなしで開ける管理画面のように、5 回とも見つからなかったバグも
+  ある。[shoal-bench](#shoal-bench) 参照 — 自分でも回せる。
 - **2 回走らせると結果が違う。** エージェントは LLM 駆動なので、これは探索であって
   リグレッションスイートではない。カバレッジは run をまたいで記録され、次の run
   は未探索の領域に向かう。
@@ -284,7 +286,9 @@ shoal は run のたびに学習する。
 
 **群れのシグナル** — 同じ run のエージェントは黒板を共有する。`check_swarm_signals` ツールで他のエージェントが直前に報告した発見を確認でき、自分のいるエリアに関係するシグナルがあれば自分のペルソナで再現を試みる。複数の異なるペルソナで再現された発見は、triage でマージされて確度の高い issue になる。
 
-**環境ペルソナ** — 環境はペルソナの人格の一部。ペルソナデザイナーは採用するエージェントに実際のブラウジング環境 — スマホ（Playwright のデバイスエミュレーションによる実際のタッチ操作とモバイル viewport）、ロケール、ダークモード、reduced motion、遅い 3G 回線 — をその人の生活に合わせて割り当てられる。モバイルやアクセシビリティの finding が「推測」ではなく、その環境でアプリを実際に体験した結果になる。さらにブラウザエージェントは `run_a11y_audit` ツール（axe-core）を持ち、現在のページの WCAG 違反を実測できる — アクセシビリティ finding が具体的なルールと要素を証拠として引用するようになる。
+**環境ペルソナ** — 環境はペルソナの人格の一部。ペルソナデザイナーは採用するエージェントに実際のブラウジング環境 — スマホ（Playwright のデバイスエミュレーションによる実際のタッチ操作とモバイル viewport）、ロケール、ダークモード、reduced motion、遅い 3G 回線 — をその人の生活に合わせて割り当てられる。モバイルやアクセシビリティの finding が「推測」ではなく、その環境でアプリを実際に体験した結果になる。さらにブラウザエージェントは `run_a11y_audit` ツール（axe-core）を持ち、現在のページの WCAG 違反を実測できる — アクセシビリティ finding が具体的なルールと要素を証拠として引用するようになる。ペルソナとは別に、shoal はエージェントが訪れた各ページでこの監査を 1 回ずつ自動で走らせ、critical / serious の axe ルールを、違反したページを並べた 1 件の finding として保存する — LLM の費用はかからず、エージェントが調べようと思うかどうかに左右されない（`SHOAL_A11Y_AUTO=0` で無効化）。
+
+**サーバー側の入力チェック** — `required` の欄、`type="email"`、`pattern` のためにブラウザが送信を止めると、クリックの結果がそのことと、ブラウザが拒んだ欄を伝える。ブラウザエージェントは同じフォームを `submit_without_browser_validation` でもう一度送信できる。このツールが外すのはブラウザ自身のチェックだけで、アプリが自分の JavaScript で行うチェックはそのまま動く。これで、サーバーも同じチェックをしているかが分かる。サーバーがそれでも入力を保存するなら、ブラウザが隠していたバグである。first-run のペルソナにはこのツールを渡さない。`safe` モードでは、ボタンにいつものクリックのガードがかかる。
 
 **採用フィードバック** — triage が issue を起票するとき、どの観点（lens / シナリオ）から生まれた指摘かを記録しておく。以降の run でチームがその issue をどう close したかを確認し（修正済み = *採用*、not planned = *不採用*）、採用率をペルソナ採用とシナリオ設計に還元する。チームが実際に動く指摘を出す観点は多く採用され、不採用が続く観点は減っていく（ただし完全には消えない — 不採用は優先度が低いだけの場合もあるため）。
 
@@ -332,7 +336,7 @@ shoal --dir apps/shoal
 shoal serve --env-file apps/shoal/.env
 ```
 
-`--dir` は `test-accounts/`・`logs/`・`findings/`・`shoal.config.ts` の解決先も切り替えます。環境変数は `SHOAL_DIR` / `SHOAL_ENV_FILE` です。
+`--dir` は `test-accounts/`・`logs/`・`findings/`・`shoal.config.ts` の解決先も切り替えます。環境変数は `SHOAL_DIR` / `SHOAL_ENV_FILE` です。環境変数を組み立て済みの状態で shoal を起動するプログラムは、`SHOAL_ENV_PRELOADED=1` を渡すと shoal に `.env` を読ませないようにできます（ベンチは自分の run にこれを渡しています）。
 
 `shoal serve` と `shoal mcp` は起動時に一度だけ `.env` を読み、そこから開始する run はその値を使います。`.env` を編集したら（`shoal config` を実行したときも）再起動してください。
 
@@ -348,6 +352,7 @@ shoal serve --env-file apps/shoal/.env
 | `ISSUE_TRACKERS` | — | 有効にするトラッカーをカンマ区切りで指定: `github`, `jira`, `notion`, `backlog`, `asana` |
 | `SHOAL_MODE` | `safe` | セーフティモード: `read-only` \| `safe` \| `full`（下記参照） |
 | `SHOAL_DESTRUCTIVE_PATTERNS` | — | `safe` モードの破壊的クリック検出に追加する正規表現（カンマ区切り、大文字小文字を無視）。組み込みの英語・日本語パターンに追加される。不正な正規表現は警告を出してスキップされる |
+| `SHOAL_A11Y_AUTO` | `1` | ブラウザエージェントが訪れた各ページで axe-core を 1 回ずつ走らせ、critical / serious の WCAG 違反を finding として保存する（`0` で無効化）。1 run あたり最大 30 ページ、LLM の費用なし |
 | `SHOAL_TRACE` | `1` | ブラウザエージェントのセッションを Playwright trace として記録（`0` で無効化）。finding 保存時に区間 trace（`logs/traces/<run>/<findingId>.zip`）を切り出し、セッション全体は `logs/traces/<run>/<agentId>.zip` |
 | `REFRESH_SPEC` | — | `1` を設定するとプロダクト仕様を再探索する |
 | `SHOAL_RETENTION_DAYS` | `30` | `logs/screenshots/run_*` と `logs/traces/run_*` の保持日数。各 run の開始時に、これより古い run ディレクトリを削除する。`0` で無効化 |
@@ -367,7 +372,7 @@ shoal serve --env-file apps/shoal/.env
 - `safe`（デフォルト） — テストデータの作成・編集は許可するが、レコード削除・支払い・メールや招待の送信など不可逆な操作の直前で止まるようエージェントに指示する。破壊的クリック検出は英語・日本語の両方の言い回し（`削除`、`購入する`、`決済` など。`SHOAL_DESTRUCTIVE_PATTERNS` で追加可能）に対応し、該当するクリックをプログラム的にブロックする。
 - `full` — 制限なし。使い捨て環境でのみ使用すること。
 
-`safe` と `read-only` では、ターゲット設定で `destructive: true` を付けた API ツールがエージェントのツールセットから除外される。モードはダッシュボードの実行開始ダイアログでも run ごとに選択できる。
+`safe` と `read-only` では、ターゲット設定で `destructive: true` を付けた API ツールがエージェントのツールセットから除外される。`read-only` では `submit_without_browser_validation` も除外される。モードはダッシュボードの実行開始ダイアログでも run ごとに選択できる。
 
 **コスト上限** — `SHOAL_MAX_USD` を設定すると、推定コストが上限に達した時点で run を止める。ターン数上限が「各エージェントがどれだけ探索するか」を縛るのに対し、こちらは「run 全体でいくらまで使うか」を縛る。
 
@@ -511,44 +516,81 @@ workflow は毎週月曜 09:00 UTC に自動実行され、Actions タブから�
 
 各ラベルには `lens` / `path` / `category` メタデータがあり、領域別の採点ができる。
 
+ベンチは、`SHOAL_MODE` を自分で指定しない限り `SHOAL_MODE=full` で走る。対象はベンチが localhost で起動するバグ入りのアプリで、`safe` モードでは一部の仕込みバグに必要なクリックが止められるため（Delete のクリックが止められると、確認なしで消えることを観察できない）。
+
+ベンチの各回は、その回専用の新しいディレクトリ `logs/bench/<variant>_<runId>/` で動く。それまでの回や自分のプロジェクトのエージェント・カバレッジ・ペルソナ・`shoal.config.ts` は引き継がず、findings・レポート・スクリーンショットもそのディレクトリに残る。状態の持ち越しで何が変わるかを測りたいときは、`BENCH_WORKDIR` で同じディレクトリを使い回す。`BENCH_RUNS` と組み合わせると、回ごとの行で持ち越しの効果が見える。また、ベンチが起動する run は `.env` を読み直さない（ベンチが `SHOAL_ENV_PRELOADED=1` を渡す）。そのため、`.env` の `BASE_URL` やトラッカーのトークンで本物のアプリに向いてしまうことはない。
+
 ```bash
 npm run bench                         # store バリアント
 npm run bench:forms                   # forms バリアント
-SHOAL_BENCH_MIN=60 npm run bench      # 検出率 60% 未満で非ゼロ終了（CI の回帰ゲート）
+SHOAL_BENCH_MIN=40 npm run bench      # 検出率 40% 未満で非ゼロ終了（CI の回帰ゲート）
 BENCH_RECORD=1 npm run bench          # モデル別スコアを bench/scores.json に追記
+BENCH_WORKDIR=logs/bench/warm npm run bench   # 同じディレクトリを使い回し、状態を持ち越す
+BENCH_RUNS=5 npm run bench            # 5 回回す（毎回アプリを作り直す）。平均・範囲・バグごとの検出回数を出す
+BENCH_JUDGE=0 npm run bench           # 判定を呼ばず、キーワードだけで採点する
+npm run bench:agreement               # bench/gold/ の手で正解を付けた findings で、2 つの採点方式を確かめる
 ```
 
-スコアラーが findings をラベルと突合し、検出レポートを出力する:
+**採点のしかた。** LLM による判定（`bench/judge.ts`）が、run の findings を 1 回の呼び出しで読み、各 finding がどの仕込みバグを報告しているか（あるいはどれも報告していないか）を決める。数えるのは、その画面で同じ壊れ方をしていると、バグそのものを書いている finding だけ。「admin」という語が出てくるだけの finding や、ヘルプページが「あると助かる」という finding は検出に数えない。判定に使うモデルは `LLM_MODEL` によらずプロバイダの既定モデル（Anthropic なら `claude-haiku-5-5`）なので、2 つのモデルを比べるときに採点する側まで変わることはない。別のモデルにするには `BENCH_JUDGE_MODEL` を指定する。Haiku なら 1 回あたり約 $0.001。
+
+これまでのキーワード採点も判定の横に出し、判定が答えられなかったときはそちらで数える。キーワード採点は、ラベルのキーワードが 1 語でも finding のどこかにあれば検出に数えるので、多めに出る。`bench/gold/` には実際の 19 回分の run から 136 件の findings を入れ、手で正解を付けてある。`npm run bench:agreement` は、これを 2 つの方式で採点して正解と比べる（判定の呼び出しは run ごとに 1 回）。Claude Haiku 5.5 を判定に使い、3 回通した直近の結果:
+
+| | 判定 | キーワード |
+|---|---:|---:|
+| run と仕込みバグの組ごとの「検出したか」が正解と一致した割合 | 98–100% | 71–81% |
+| 精度: 仕込みバグに数えた finding のうち、本当にそれを報告していた割合 | 98–100% | 33–38% |
+| run ごとの検出率と正解との差（平均） | 0–4 pt | 19–26 pt |
+
+`SHOAL_BENCH_MIN` と `BENCH_RECORD` は、判定が答えたときは判定の点を使う。出力の例:
 
 ```
-Detection rate: 5/7 (71%)
+shoal-bench result (store)
+==================
+Scorer: judge (anthropic/claude-haiku-5-5, ~$0.0011)
+Detection rate: 4/7 (57%)
+Precision: 70% (7/10 findings matched a seeded label)
+Findings: 10 total, 3 not matching any seeded bug
+
   ✓ cart-total-wrong
-      └ "Cart total doesn't match item quantities"
-  ✗ low-contrast (accessibility @ /) — The Buy button text is nearly the same color as its background
+      └ "Cart total does not equal the sum of line subtotals"
+  ✗ broken-help-link (functional @ /help) — The Help link in the navigation returns a 404
+Keyword scorer, for comparison: 5/7 (71%)
+  counted by keywords only: delete-no-confirm
+  counted by the judge only: —
+Judge's reasons:
+  cart-total-wrong ← "Cart total does not equal the sum of line subtotals": Shows the cart total ¥3980 is the sum of unit prices, not the quantity-multiplied subtotals summing to ¥5040.
 ```
 
 ### 公開済み検出スコア
 
-`BENCH_RECORD=1` で記録したスコア（`bench/scores.json`）:
+`BENCH_RECORD=1` で記録したスコア（`bench/scores.json`）。回数のある行は、その回数の
+平均で、括弧内は 1 回ごとの最低と最高。精度・Findings・不一致も 1 回あたりの平均。
 
-| バリアント | モデル | 検出率 | 精度 | Findings | 不一致 | 日付 | 設定 |
-|---|---|---:|---:|---:|---:|---|---|
-| store | claude-sonnet-4-20250514 | 71% | —¹ | 11 | —¹ | 2026-08-15 | MAX_BROWSERS=3, default prompts |
+| バリアント | モデル | 採点 | 検出率 | 精度 | Findings | 不一致 | 日付 | 設定 |
+|---|---|---|---:|---:|---:|---:|---|---|
+| store | anthropic/claude-haiku-5-5 | judge (anthropic/claude-haiku-5-5) | 49% (43–57%, 5 runs) | 53% | 9 | 5 | 2026-12-07 | MAX_BROWSERS=3, SHOAL_MODE=full |
+| forms | anthropic/claude-haiku-5-5 | judge (anthropic/claude-haiku-5-5) | 13% (0–33%, 5 runs) | 6% | 7 | 7 | 2026-12-07 | MAX_BROWSERS=3, SHOAL_MODE=full |
+| store | claude-sonnet-4-20250514 | keyword¹ | 71% | —¹ | 11 | —¹ | 2026-08-15 | MAX_BROWSERS=3, default prompts |
 
-¹ 単語境界を要求する前のマッチャー（部分文字列マッチで "Although" 内の "alt" や
-"Totally" 内の "total" まで検出扱いにしていた）で採点されたスコアで、精度・不一致数も
-記録されていない。修正後の行とは比較できない。
+¹ 判定ができる前に、キーワードで採点したスコア。単語境界を要求する前のマッチャー
+（部分文字列マッチで "Although" 内の "alt" や "Totally" 内の "total" まで検出扱いにしていた）
+で採点され、精度・不一致数も記録されていない。判定で採点した行とは比較できない。
+`bench/gold/` の手で正解を付けた run では、キーワード採点は正解から平均 19–26 ポイントずれ、
+ほぼいつも高めに出ていた。
 
-> **1 設定・1 回分のサンプルである。** ベンチマークとしてではなく、単一のサンプルとして読むこと。エージェントの探索は非決定的なので検出率は run ごとにぶれるし、`forms` バリアント・他モデル・他のエージェント数での挙動についてはこの表は何も語っていない。行が増えるまでは「この設定に対する回帰ベースライン」として扱うのが正しい。
+> **1 モデル・5 回分である。** エージェントの探索は非決定的で、同じ設定でも 1 回ごとの検出率は store で 43–57%、forms で 0–33% とぶれた。2 つの行の差は、このぶれより大きいときだけ本物とみなし、比べるときは複数回（`BENCH_RUNS=5`）記録すること。他のモデルや他のエージェント数での挙動については、この表はまだ何も語っていない。「この設定に対する回帰ベースライン」として扱うこと。
+>
+> 5 回のうち何回見つかったか。store: カート合計 5、画像の alt 欠落 5、低コントラスト 5、確認なしの削除 2、サインイン不要の管理画面 0、保存の失敗を知らせない 0、ヘルプのリンク切れ 0。forms: エラーページの内部情報漏れ 2、空のメールアドレスの受け付け 0、フォームのラベル欠落 0。
 
 **スコアの追加** — 手元のプロバイダでベンチを回し、`bench/scores.json` のエントリと表の行を追加した PR を歓迎する:
 
 ```bash
-BENCH_RECORD=1 npm run bench          # store バリアント
-BENCH_RECORD=1 npm run bench:forms    # forms バリアント
+BENCH_RUNS=5 BENCH_RECORD=1 npm run bench          # store バリアント
+BENCH_RUNS=5 BENCH_RECORD=1 npm run bench:forms    # forms バリアント
 ```
 
-実行には実際の LLM 課金が発生するので上限を付けること: `SHOAL_MAX_USD=2 BENCH_RECORD=1 npm run bench`。
+実行には実際の LLM 課金が発生するので上限を付けること: `SHOAL_MAX_USD=2 BENCH_RUNS=5 BENCH_RECORD=1 npm run bench`
+（上限は 1 回ごとにかかる）。Claude Haiku 5.5 では store 1 回が約 $0.06 だった。
 `config` フィールドにモデルとエージェント数を必ず書く（設定の分からないスコアは何とも比較できない）。
 
 プロンプト・モデル・探索ロジックを変更したときの回帰テストとして使える。仕込みバグは直さないこと（アプリのテストスイートがバグの存在を固定している）。

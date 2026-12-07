@@ -1,7 +1,41 @@
 {
-  "updatedAt": "2026-08-26",
+  "updatedAt": "2026-12-07",
   "note": "Recorded with BENCH_RECORD=1 after npm run bench. Detection rates are percentages (0-100).",
   "entries": [
+    {
+      "variant": "store",
+      "model": "anthropic/claude-haiku-5-5",
+      "runDate": "2026-12-07",
+      "config": "MAX_BROWSERS=3, SHOAL_MODE=full",
+      "detectionRate": 49,
+      "detectionRange": [
+        43,
+        57
+      ],
+      "runs": 5,
+      "totalFindings": 9,
+      "unmatchedFindings": 5,
+      "scorer": "judge:anthropic/claude-haiku-5-5",
+      "keywordDetectionRate": 86,
+      "precision": 0.5262121212121211
+    },
+    {
+      "variant": "forms",
+      "model": "anthropic/claude-haiku-5-5",
+      "runDate": "2026-12-07",
+      "config": "MAX_BROWSERS=3, SHOAL_MODE=full",
+      "detectionRate": 13,
+      "detectionRange": [
+        0,
+        33
+      ],
+      "runs": 5,
+      "totalFindings": 7,
+      "unmatchedFindings": 7,
+      "scorer": "judge:anthropic/claude-haiku-5-5",
+      "keywordDetectionRate": 53,
+      "precision": 0.06190476190476191
+    },
     {
       "variant": "store",
       "model": "claude-sonnet-4-20250514",

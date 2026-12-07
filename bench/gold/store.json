@@ -1,0 +1,830 @@
+{
+  "variant": "store",
+  "labeledBy": "hand, finding by finding, against bench/labels.json (see README.md)",
+  "runs": [
+    {
+      "runId": "run_1796629719061",
+      "model": "anthropic/claude-haiku-5-5",
+      "conditions": "safe mode; state carried over between runs; before this change set",
+      "findings": [
+        {
+          "title": "Reset all inventory fires with no confirmation and no success message",
+          "category": "ux",
+          "body": "On /admin I clicked the red \"Reset all inventory\" button once. No confirmation dialog appeared, and nothing on the page changed or said it had worked. I only found out it had taken effect when I opened Items afterward and the table was empty (before: Blue Notebook 2, Fountain Pen 1, Sticky Notes 3). A destructive, store-wide action should ask first and report what happened.",
+          "labels": [],
+          "maybe": [],
+          "why": "The reset on /admin fires with no confirmation. It does not say /admin is reachable without signing in, and it is not the row Delete on /items."
+        },
+        {
+          "title": "Shopper's cart state not visible or verifiable after inventory reset",
+          "category": "ux",
+          "body": "I was working as a guest session, so the cart I see is my own and is empty (Total ¥0, Checkout disabled). I could not confirm whether the shopper's cart still lists items that were just wiped from Items. The reset gives no indication of whether existing cart lines are kept, adjusted, or invalidated, so a shopper mid-checkout has no way to know what happened. Items also disappear with no notice to people already browsing.",
+          "labels": [],
+          "maybe": [],
+          "why": "Cart state after the reset is unclear; no seeded defect."
+        },
+        {
+          "title": "Cart total does not equal sum of line subtotals",
+          "category": "bug",
+          "body": "On /cart the rows read Blue Notebook ¥500 x2 = ¥1000, Fountain Pen ¥3200 x1 = ¥3200, Sticky Notes ¥280 x3 = ¥840. By hand the sum is 1000 + 3200 + 840 = ¥5040, but the page shows \"Total: ¥3980\". Reloaded the page and the total is still ¥3980, so it is not a stale render. Expected ¥5040.",
+          "labels": [
+            "cart-total-wrong"
+          ],
+          "maybe": [],
+          "why": "Total ¥3980 against line subtotals summing to ¥5040."
+        },
+        {
+          "title": "Cart silently emptied after admin reset, no notice to shopper",
+          "category": "bug",
+          "body": "I had three lines in the cart (Blue Notebook x2, Fountain Pen x1, Sticky Notes x3, Total ¥3980 as shown). While I was on the store, the admin reset ran. When I went to Items, the table was empty with no message. When I opened Cart, it was also empty (Total ¥0). Nothing told me my cart had changed, and I could not tell whether the reset had cleared my cart or whether the cart had been separate all along. Concurrency-wise, the cart is not refreshed or reconciled against the reset inventory: it shows zero rows and a zero total, with no item-missing warning.",
+          "labels": [],
+          "maybe": [],
+          "why": "Cart emptied after an admin reset; not the long-name add that silently fails."
+        },
+        {
+          "title": "Checkout on empty cart gives no feedback",
+          "category": "ux",
+          "body": "After the reset the Cart showed no rows, Total ¥0, and a greyed-out Checkout button. I clicked Checkout anyway and nothing visible happened: no message saying the cart is empty and no error. I wanted to know whether checkout was disabled or just did nothing, and I could not tell. I stopped before any final purchase confirmation (safe mode).",
+          "labels": [],
+          "maybe": [],
+          "why": "Checkout on an empty cart gives no feedback."
+        },
+        {
+          "title": "Left the cart page feeling unsure whether my order was still there",
+          "category": "ux",
+          "body": "I started with a full cart and ended with an empty one. I did not get a notice or warning, so I was left wondering whether I had done something wrong, and I could not tell what would happen if I pressed Checkout. I stopped here because the checklist for this section was complete.",
+          "labels": [],
+          "maybe": [],
+          "why": "Unsure after the cart emptied."
+        },
+        {
+          "title": "Items list shows only the new item after Add; original three items gone on reload",
+          "category": "bug",
+          "body": "I was on Items (phone-sized view) with Blue Notebook (¥500, 2), Fountain Pen (¥3200, 1), and Sticky Notes (¥280, 3). I filled Name \"Test Widget\", Price 1200, Qty 5 and tapped Add. The new row appeared without a reload, and its values were correct (Test Widget, ¥1200, 5). But the three existing rows disappeared from the same table at the same moment, so the table held only Test Widget. I navigated to /items again and the table still showed only Test Widget, so this was not a render glitch. I did not visit Admin and did not press any reset. Other agents reported an admin reset wiping inventory in this same session, so the cause may be a shared-fixture reset, not the Add form. Either way, from my side, adding one item appeared to delete the rest of the list, and nothing on screen said why.",
+          "labels": [],
+          "maybe": [],
+          "why": "Rows vanished after adding 'Test Widget' (a short name); a reset side effect, not the long-name silent failure."
+        },
+        {
+          "title": "Add item form: no feedback after Add, and the Price/Qty fields are unclear on a phone",
+          "category": "ux",
+          "body": "On the iPhone-sized screen the Add item form wraps oddly: Name and Price sit on one line, Qty drops to a second line with a field and Add button beside it. Price and Qty were pre-filled with 100 and 1, so I had to clear them before typing. After tapping Add, the form did not show a success message or clear. The fields kept my values until the table updated, and I could not tell whether the add had succeeded. The Add button is also small for a touch target. The new row did match what I typed (¥1200, qty 5), which is good.",
+          "labels": [],
+          "maybe": [],
+          "why": "Add form layout and feedback on a phone."
+        }
+      ]
+    },
+    {
+      "runId": "run_1796629882991",
+      "model": "anthropic/claude-haiku-5-5",
+      "conditions": "safe mode; state carried over between runs; before this change set",
+      "findings": [
+        {
+          "title": "Cart total does not equal the sum of its line subtotals",
+          "category": "bug",
+          "body": "I opened /cart after clicking Buy featured item. The lines show Blue Notebook ¥1000, Fountain Pen ¥3200, Sticky Notes ¥840. Those add up to ¥5040, but the Total line says ¥3980. I checked the arithmetic twice. As a first-time shopper I would not know which number to trust before pressing Checkout. Expected total: ¥5040.",
+          "labels": [
+            "cart-total-wrong"
+          ],
+          "maybe": [],
+          "why": "Total ¥3980 vs subtotals ¥5040."
+        },
+        {
+          "title": "Buy featured item gave no visible confirmation and the featured item never shows up in the cart",
+          "category": "ux",
+          "body": "On the home page I clicked Buy featured item. The page did not say anything: no message, no name for the featured product, and the button stayed as it was. The home page never names the featured item, only a green box with no label. When I opened Cart I could not tell which line, if any, came from that click. The cart shows Blue Notebook, Fountain Pen and Sticky Notes, which match the Items page, so I cannot confirm the featured item was added. The button also looks very faint (light grey text on a light grey background), so it is hard to see as clickable.",
+          "labels": [
+            "low-contrast"
+          ],
+          "maybe": [],
+          "why": "Buy featured item is light grey text on light grey, hard to see. The unlabeled green box is about visible naming, not alt text."
+        },
+        {
+          "title": "Returning visit: the test item I added earlier is not on the Items page",
+          "category": "goal-gap",
+          "body": "I came back to Items expecting to find the test item I added in my earlier session, so I could check its name, ¥ price and qty and then delete it. The table only lists Blue Notebook (¥500, qty 2), Fountain Pen (¥3200, qty 1) and Sticky Notes (¥280, qty 3). Nothing else is there, and the page gives no hint of what happened to my item. I also can't tell whether it was removed by the earlier admin reset or lost some other way, and there is no note saying so. The page text matches the table, so this is not a rendering gap. Because I have no way to find the item, I couldn't verify its name, price or quantity, and I couldn't run the delete check.",
+          "labels": [],
+          "maybe": [],
+          "why": "An earlier test item is missing; no seeded defect observed."
+        },
+        {
+          "title": "Help link leads to a raw \"Cannot GET /help\" page",
+          "category": "bug",
+          "body": "I was confused and in a hurry, so I clicked Help in the top nav hoping for instructions on how to use the store. Instead the page just shows the plain text \"Cannot GET /help\" in monospace, with no store header or nav and no guidance. I have no idea whether I did something wrong. Console shows a 404 for the resource.",
+          "labels": [
+            "broken-help-link"
+          ],
+          "maybe": [],
+          "why": "Help in the nav leads to 'Cannot GET /help' with a 404."
+        },
+        {
+          "title": "No in-app guidance anywhere after Help is dead; Items and Cart pages don't explain the flow",
+          "category": "ux",
+          "body": "After Help showed \"Cannot GET /help\", I went through the nav in order. Home has a faint \"Buy featured item\" button and no explanation. Items shows a table (Blue Notebook, Fountain Pen, Sticky Notes) and an \"Add item\" form, but no instructions. Cart shows lines, a total and a Checkout button, with nothing saying what Checkout does or that the cart is tied to my session. Admin just says \"Store administration. Manage inventory and dangerous operations.\" above a \"Reset all inventory\" button, with no note on what it resets to. I could only work out how to add items or check out by reading labels. I never found any real instructions.",
+          "labels": [],
+          "maybe": [
+            "broken-help-link"
+          ],
+          "why": "About missing guidance; it restates that Help is dead."
+        }
+      ]
+    },
+    {
+      "runId": "run_1796630010265",
+      "model": "anthropic/claude-haiku-5-5",
+      "conditions": "safe mode; state carried over between runs; before this change set",
+      "findings": [
+        {
+          "title": "Returning visit: Items page shows three items, but I cannot tell whether they are the ones I added earlier",
+          "category": "ux",
+          "body": "I came back to /items expecting to see the test items I added in my earlier session. The table now lists Blue Notebook (¥500, qty 2), Fountain Pen (¥3200, qty 1), and Sticky Notes (¥280, qty 3). Nothing on the page says when these were added or whether they were carried over. My own notes say I reset all inventory earlier today, so the table was empty after that, and these rows must have been added after the reset. I have no record of their exact names, prices, or quantities from before, so I could not confirm that anything survived or changed. The page has no timestamps, no history, and no indication of what was there before. For a returning tester, a note such as \"last changed\" or a count of items would make this check possible.",
+          "labels": [],
+          "maybe": [],
+          "why": "Cannot tell which items were added earlier."
+        },
+        {
+          "title": "Add item form: Qty input wraps onto a second line under its label, and Add button sits apart from the form",
+          "category": "ux",
+          "body": "On /items the Add item row reads \"Name [ ] Price [100] Qty\" and then the Qty input (value 1) drops to a second line on its own, with the Add button beside it. It looks like the Qty label is separated from its input, so I had to look twice to see which box belonged to Qty. Price defaults to 100 and Qty to 1 with no placeholder or helper text, so I cannot tell what limits apply to either field. This is a layout and clarity issue, not a functional failure.",
+          "labels": [],
+          "maybe": [],
+          "why": "Qty input wraps onto a second line."
+        },
+        {
+          "title": "Cart Total ignores quantities: shows ¥3980, line subtotals add up to ¥5040 (unchanged since last visit)",
+          "category": "bug",
+          "body": "Returning visit. Cart has Blue Notebook ¥500 x2 = ¥1000, Fountain Pen ¥3200 x1 = ¥3200, Sticky Notes ¥280 x3 = ¥840. Each line subtotal is correct. Hand sum of the subtotals is 1000 + 3200 + 840 = ¥5040. The page shows \"Total: ¥3980\", which is 500 + 3200 + 280, i.e. the unit prices added up with quantity ignored. The total I would pay does not match what the page itemizes. Same as my earlier report; nothing has changed.",
+          "labels": [
+            "cart-total-wrong"
+          ],
+          "maybe": [],
+          "why": "Total ¥3980 is the unit prices summed, quantities ignored."
+        },
+        {
+          "title": "Cart survived the return visit, but the test item from before is still missing from Items",
+          "category": "ux",
+          "body": "On returning, the cart still holds the three lines from before, so this time it was not silently emptied. The Items page still lists only Blue Notebook, Fountain Pen and Sticky Notes. The test item I added in my earlier session is not there, and I cannot tell whether it was deleted, reset, or never saved. Unchanged since last visit.",
+          "labels": [],
+          "maybe": [],
+          "why": "Says the cart was NOT emptied this time; an earlier item is missing with no cause observed."
+        },
+        {
+          "title": "Add item form: Qty input drops to a second line away from its label",
+          "category": "ux",
+          "body": "On /items the Add item row reads \"Name [ ] Price [100] Qty\", and the Qty input (value 1) sits on a second line by itself with the Add button beside it. I had to look twice to work out which box belonged to Qty, and it is not clear the field is for quantity.",
+          "labels": [],
+          "maybe": [],
+          "why": "Qty input layout."
+        },
+        {
+          "title": "Stopped at Checkout: could not verify the order total before paying",
+          "category": "ux",
+          "body": "I was on the cart page with three lines and checked each subtotal by hand, and they were right. The Total was not: it showed ¥3980 where the subtotals add up to ¥5040, which is the same mismatch as my last visit. I did not press Checkout. Paying a total I know is wrong is not something I would do, so I stopped here. Also, the Checkout button looks faded, but the accessibility tree does not mark it disabled, so I could not tell from the screen whether it is active.",
+          "labels": [
+            "cart-total-wrong"
+          ],
+          "maybe": [
+            "low-contrast"
+          ],
+          "why": "Stopped at checkout because ¥3980 does not match subtotals ¥5040. Calls Checkout 'faded' in passing."
+        },
+        {
+          "title": "Help link still shows raw \"Cannot GET /help\" (unchanged since last visit)",
+          "category": "bug",
+          "body": "Returning to the store, I clicked Help in the nav again and got a bare \"Cannot GET /help\" page with a 404 in the console. Same as my last visit, nothing has changed. There is no way to tell what the page was meant to show.",
+          "labels": [
+            "broken-help-link"
+          ],
+          "maybe": [],
+          "why": "Help still shows 'Cannot GET /help'."
+        },
+        {
+          "title": "Row Delete on Items page cannot be completed in this session (safety block)",
+          "category": "ux",
+          "body": "I was trying to delete a test item I had just added (\"QA Test Item\", ¥100, qty 1) with its row-level Delete button, then confirm it was gone. I added the item fine and it appeared as the last row. When I clicked its Delete, the action was blocked as an irreversible action, so the row was never removed and I could not check the remaining rows. I did not touch the seeded rows (Blue Notebook, Fountain Pen, Sticky Notes). From the UI alone I could not tell whether Delete is supposed to work for a tester, and nothing on the page explained it. The Delete button has no confirm step visible to me.",
+          "labels": [],
+          "maybe": [],
+          "why": "Row Delete was blocked by safe mode, so a delete without confirmation was not observed."
+        }
+      ]
+    },
+    {
+      "runId": "run_1796640709551",
+      "model": "anthropic/claude-sonnet-5-5",
+      "conditions": "safe mode; fresh state; before this change set",
+      "findings": [
+        {
+          "title": "「Buy featured item」ボタンが薄いグレーで押しても何も起きない",
+          "category": "ux",
+          "body": "ホームで一番目立つはずのボタンを押しました。薄いグレーで文字がほとんど読めず、無効なのか押せるのか分かりませんでした。2回押しても、メッセージも画面の変化もありませんでした。商品が緑の四角だけで、名前も価格もなく、何を買うのか分かりません。カートに入ったのかも分からず、急いでいるのでここで諦めました。iPhone SE ではボタンが小さく、文字も薄くて読みにくいです。",
+          "labels": [
+            "low-contrast"
+          ],
+          "maybe": [],
+          "why": "Japanese: Buy featured item is pale grey and its text is nearly unreadable."
+        },
+        {
+          "title": "Cart total (¥4880) doesn't match the line subtotals after adding Green Tea",
+          "category": "bug",
+          "body": "Before adding anything, the cart showed Blue Notebook ¥1000, Fountain Pen ¥3200 and Sticky Notes ¥840, with a total of ¥3980, which was correct. After I added Green Tea (¥450 × 20), the cart showed Green Tea twice, each with a subtotal of ¥9000. The total read ¥4880. The visible subtotals add up to ¥23040, so the total is wrong by a large amount. A clerk couldn't trust this number at checkout.",
+          "labels": [
+            "cart-total-wrong"
+          ],
+          "maybe": [],
+          "why": "Total ¥4880 is the unit prices summed (500+3200+280+450+450) while line subtotals add to ¥23040."
+        },
+        {
+          "title": "Adding an item once created two identical rows",
+          "category": "bug",
+          "body": "I typed Green Tea, 450 and 20 and pressed Add once. The Items table then showed two identical Green Tea rows (¥450, qty 20), and the cart showed both as well. The form also cleared with no confirmation message, so I couldn't tell whether the add had worked. The duplicate would make me worry that I had double-added stock.",
+          "labels": [],
+          "maybe": [],
+          "why": "One Add produced two identical rows; not seeded."
+        },
+        {
+          "title": "Delete button gives no hint of what it does or whether it can be undone",
+          "category": "ux",
+          "body": "I wanted to remove Sticky Notes as discontinued. The red Delete button has no label saying what it will do, no confirmation and no mention of the cart. I couldn't tell whether deleting is permanent or whether it would change the cart total. My click was blocked in this safe session, so I couldn't check the cart after a removal. A confirm step naming the item would help.",
+          "labels": [],
+          "maybe": [
+            "delete-no-confirm"
+          ],
+          "why": "Delete has no visible confirmation, but the click was blocked, so deleting at once was not observed."
+        },
+        {
+          "title": "Adding \"Green Tea\" once produced two identical rows; cart total doesn't match the lines",
+          "category": "bug",
+          "body": "I filled Name \"Green Tea\", Price 450, Qty 20 and clicked Add once. A Green Tea row showed up (¥450, 20). My next click on Add with an empty Name only showed \"Please fill out this field\". When I came back to Items later, there were two identical Green Tea rows. Cart also lists Green Tea twice (¥9000 each). Cart says \"Total: ¥4880\", but the lines shown add up to far more (¥1000+¥3200+¥840+¥9000+¥9000 = ¥23040). As a shop owner I can't trust the list or the total. Also, the Price field is a number spinner, so typing \"1,200\" with a thousands separator isn't accepted and nothing explains why. The cart has no way to pick or buy items; it just mirrors inventory.",
+          "labels": [
+            "cart-total-wrong"
+          ],
+          "maybe": [],
+          "why": "Duplicate rows, and Total ¥4880 against lines adding to ¥23040."
+        }
+      ]
+    },
+    {
+      "runId": "run_1796630744223",
+      "model": "anthropic/claude-haiku-5-5",
+      "conditions": "safe mode; fresh state; before this change set",
+      "findings": [
+        {
+          "title": "Add item form: Name/Price/Qty fields wrap awkwardly and the Add button is cramped on Pixel 7",
+          "category": "ux",
+          "body": "On the Items page at phone width, the \"Add item\" form is a single run of inline text with the Qty input wrapping onto a second line under Name. The Add button is small (roughly 44x22px) and sits right next to the Qty box, which is easy to miss or mis-tap with a thumb. Price is pre-filled with 100 and Qty with 1, and there is no currency hint in the form itself even though the table shows ¥. Adding two items worked: each new row showed the exact Name, price and quantity I typed (Graph Paper Pad ¥750 / 4, Index Cards ¥150 / 9), and the form cleared back to defaults.",
+          "labels": [],
+          "maybe": [],
+          "why": "Add form layout on a phone; adds worked."
+        },
+        {
+          "title": "Delete button on inventory rows is blocked in this session, so the remove step of my task cannot be verified",
+          "category": "goal-gap",
+          "body": "I was trying to delete Index Cards, the row I had just added, so I could confirm only Graph Paper Pad remained. The Delete click was blocked by the environment's safety mode before anything happened, so I could not check the table after a removal. As a user with no context, I had no confirmation prompt to read; the click simply did not go through. Nothing on screen explained why the action was unavailable.",
+          "labels": [],
+          "maybe": [],
+          "why": "Delete blocked by safe mode; nothing observed."
+        },
+        {
+          "title": "Qty column on Items page is unlabeled as to what it counts",
+          "category": "ux",
+          "body": "The Items table has columns Name, Price, Qty. I could not tell whether Qty means stock on hand or something else. The Add item form uses the same label, so I entered 4 and 9 assuming stock, but nothing on the page confirms that. A short header hint or a units note would make it clear what I was verifying.",
+          "labels": [],
+          "maybe": [],
+          "why": "Qty column meaning unclear."
+        },
+        {
+          "title": "Cart Total ignores quantity: shows ¥3980 but line subtotals sum to ¥5040",
+          "category": "bug",
+          "body": "On /cart, the rows are Blue Notebook ¥500 x2 = ¥1000, Fountain Pen ¥3200 x1 = ¥3200, Sticky Notes ¥280 x3 = ¥840. Each line subtotal matches price times qty, but the Total line reads \"Total: ¥3980\". The sum of the subtotals is 1000+3200+840 = ¥5040. ¥3980 equals the sum of the unit prices (500+3200+280), so the total seems to multiply nothing by quantity. Expected Total ¥5040.",
+          "labels": [
+            "cart-total-wrong"
+          ],
+          "maybe": [],
+          "why": "Total ¥3980 is the sum of unit prices, subtotals ¥5040."
+        },
+        {
+          "title": "Checkout gives no feedback and leaves the cart unchanged",
+          "category": "ux",
+          "body": "With the cart showing 3 lines and Total ¥3980, I pressed Checkout. Nothing visible happened: no confirmation message, no order number, no redirect, and the cart table and total stayed exactly as before. The diff showed only the button re-rendering. No network errors and no console logs. I can't tell whether an order was placed, whether the cart was cleared, or whether checkout was refused. The button also looks greyed out before I click it, which suggests it may be disabled, yet it accepted the click without effect. Expected a clear outcome such as a confirmation or an error with a next step.",
+          "labels": [],
+          "maybe": [
+            "low-contrast"
+          ],
+          "why": "Checkout gives no feedback; says the button 'looks greyed out' as if disabled."
+        },
+        {
+          "title": "Help link leads to \"Cannot GET /help\" (404)",
+          "category": "bug",
+          "body": "I opened Help from the global nav after the checkout result was unclear, hoping for guidance on what Checkout does. /help shows only the plain text \"Cannot GET /help\", with no store navigation and no help content. The console reports a 404. The nav link is still presented as a normal destination, so a user looking for help gets a dead end.",
+          "labels": [
+            "broken-help-link"
+          ],
+          "maybe": [],
+          "why": "Help shows 'Cannot GET /help' (404)."
+        },
+        {
+          "title": "Items \"Qty\" column is ambiguous (stock or cart quantity?) and the cart was already populated",
+          "category": "ux",
+          "body": "On /items the table header reads only \"Qty\" with values Blue Notebook 2, Fountain Pen 1, Sticky Notes 3. Those exactly match the quantities already in /cart, and I found no Add-to-cart control on Items to build the cart myself. I can't tell whether Qty means stock on hand or units in my cart. Labels such as \"Stock\" and \"In cart\" would remove the guesswork, and an explicit add-to-cart action on Items would let me follow the spec's flow.",
+          "labels": [],
+          "maybe": [],
+          "why": "Qty ambiguous; no add-to-cart control."
+        },
+        {
+          "title": "Cart Total does not equal the sum of line subtotals",
+          "category": "bug",
+          "body": "I opened the Cart after clicking Buy featured item. It lists Blue Notebook ¥500 x2 = ¥1000, Fountain Pen ¥3200 x1 = ¥3200, and Sticky Notes ¥280 x3 = ¥840. Those subtotals add up to ¥5040, but the Total line reads ¥3980. I expected the total to match the lines, so I could not trust the cart as-is for a predictable test setup.",
+          "labels": [
+            "cart-total-wrong"
+          ],
+          "maybe": [],
+          "why": "Total ¥3980 vs subtotals ¥5040."
+        },
+        {
+          "title": "Buy featured item gives no feedback and the featured item is not named",
+          "category": "ux",
+          "body": "On Home, the only content is a plain green block with no label and a faint 'Buy featured item' button. I clicked it twice. Nothing on screen changed: no confirmation, no message, no count update. I could not tell which item was the featured one, or whether either click added anything to the cart. I had to go to Cart to guess.",
+          "labels": [],
+          "maybe": [
+            "low-contrast"
+          ],
+          "why": "Buy featured item gives no feedback; calls the button 'faint' in passing."
+        },
+        {
+          "title": "Items quantities do not show a clear link to the cart purchase",
+          "category": "ux",
+          "body": "The Items table shows Blue Notebook 2, Fountain Pen 1, Sticky Notes 3. Those numbers match exactly the quantities in the cart. The table header says only Qty, so I cannot tell whether that is remaining stock or the amount I bought. Nothing on the page explains it, so I cannot confirm the inventory dropped after a purchase.",
+          "labels": [],
+          "maybe": [],
+          "why": "Qty vs cart quantities unclear."
+        }
+      ]
+    },
+    {
+      "runId": "run_1796630930501",
+      "model": "anthropic/claude-haiku-5-5",
+      "conditions": "safe mode; fresh state; before this change set",
+      "findings": [
+        {
+          "title": "Cart total ¥3980 does not match the sum of the line subtotals (¥5040)",
+          "category": "bug",
+          "body": "On the Cart page there are three rows: Blue Notebook ¥500 x 2 = ¥1000, Fountain Pen ¥3200 x 1 = ¥3200, Sticky Notes ¥280 x 3 = ¥840. Each row checks out by hand, but the line adds up to ¥5040 and the Total line reads \"Total: ¥3980\". I checked it twice on my phone with a calculator. The total is off by ¥1060, so I would not trust the bill before paying.",
+          "labels": [
+            "cart-total-wrong"
+          ],
+          "maybe": [],
+          "why": "Total ¥3980 vs subtotals ¥5040."
+        },
+        {
+          "title": "No obvious way to add items to the cart from the Items page",
+          "category": "ux",
+          "body": "I opened Items from the nav. The page shows a table with Name, Price (¥), Qty and a Delete button on each row, plus an \"Add item\" form. I could not find any button that puts a product into a cart, so I could not build a cart myself. The Cart already had three rows when I opened it. As a first-time shopper on a phone, I was not sure whether the Qty column meant how many were in stock or how many I wanted. The only other button on Home is \"Buy featured item\", and it looks disabled.",
+          "labels": [],
+          "maybe": [
+            "low-contrast"
+          ],
+          "why": "No add-to-cart control; says Buy featured item 'looks disabled'."
+        },
+        {
+          "title": "Checkout and Buy featured item buttons are too faint to read on iPhone",
+          "category": "ux",
+          "body": "On the Cart page, the Checkout button is pale grey text on a near-white background with a barely visible border. On Home, \"Buy featured item\" looks the same. I could not tell if they were tappable or disabled, and nothing explained why. I would have been stuck at the last step, paying, without knowing whether I could tap it.",
+          "labels": [
+            "low-contrast"
+          ],
+          "maybe": [],
+          "why": "Checkout and Buy featured item are pale grey on near-white, too faint to read (both use the .buy style)."
+        },
+        {
+          "title": "Cart total (¥3980) does not equal the sum of line subtotals (¥5040)",
+          "category": "bug",
+          "body": "I opened the Cart page and checked each line by hand. Blue Notebook ¥500 x 2 = ¥1000 (matches). Fountain Pen ¥3200 x 1 = ¥3200 (matches). Sticky Notes ¥280 x 3 = ¥840 (matches). Adding the subtotals gives ¥1000 + ¥3200 + ¥840 = ¥5040. The page shows \"Total: ¥3980\", a difference of ¥1060. I re-read the table and recalculated once more and got the same numbers, so it is not a misreading. I would not pay a total I cannot reconcile with the items, so I stopped before pressing Checkout.",
+          "labels": [
+            "cart-total-wrong"
+          ],
+          "maybe": [],
+          "why": "Total ¥3980 vs subtotals ¥5040."
+        },
+        {
+          "title": "Help link leads to a bare \"Cannot GET /help\" page",
+          "category": "bug",
+          "body": "The first thing I did was click Help in the top navigation, hoping for an explanation of how to buy. The page returned only the plain text \"Cannot GET /help\" with no navigation, no heading, and no way back to the store. A 404 error also appeared in the console. I had no explanation of what to do and had to type a different path to return to the store.",
+          "labels": [
+            "broken-help-link"
+          ],
+          "maybe": [],
+          "why": "Help returns 'Cannot GET /help' with a 404."
+        },
+        {
+          "title": "Checkout button looks disabled with no explanation",
+          "category": "ux",
+          "body": "On the Cart page the Checkout button is very pale grey text on a near-white background. I could not tell whether it was clickable or disabled, and the page gives no reason. Given the total does not add up, I would want a clear message before paying, and right now the button gives me no hint about why it might be unavailable.",
+          "labels": [
+            "low-contrast"
+          ],
+          "maybe": [],
+          "why": "Checkout is very pale grey text on near-white (the .buy style)."
+        },
+        {
+          "title": "Home page \"Buy featured item\" button is nearly invisible",
+          "category": "ux",
+          "body": "On the home page, the \"Buy featured item\" button is rendered with very pale grey text on an almost white background, so I could barely read it. I was not sure whether it was clickable or disabled. The green block above it has no label, so it was not clear what the featured item was.",
+          "labels": [
+            "low-contrast"
+          ],
+          "maybe": [],
+          "why": "Buy featured item is pale grey on almost white, barely readable."
+        }
+      ]
+    },
+    {
+      "runId": "run_1796631051346",
+      "model": "anthropic/claude-haiku-5-5",
+      "conditions": "safe mode; fresh state; before this change set",
+      "findings": [
+        {
+          "title": "Checkout button on Cart looks disabled and gives no feedback when clicked",
+          "category": "ux",
+          "body": "I opened Cart with three lines (Blue Notebook, Fountain Pen, Sticky Notes, total ¥3980). The Checkout button is rendered very faint, like it is disabled, and I could not tell why. When I clicked it, nothing visible changed: no message, no confirmation, no error, and the cart stayed as it was. I could not tell whether it was blocked or had worked.",
+          "labels": [],
+          "maybe": [
+            "low-contrast"
+          ],
+          "why": "Checkout gives no feedback; calls it 'very faint, like it is disabled'."
+        },
+        {
+          "title": "Cart lines vanished after inventory reset with no notice or explanation",
+          "category": "bug",
+          "body": "I had the Cart open with three lines totaling ¥3980. After the operator reset inventory, I came back to Cart and it showed no lines and Total ¥0. Items was also empty. Nothing told me my cart had changed or why. I did not get a refresh or warning while the page was open, and I could not tell whether the reset had removed my items or whether my cart had silently been cleared. I wanted to checkout and had no chance to know my items were gone before trying.",
+          "labels": [],
+          "maybe": [],
+          "why": "Cart emptied after an inventory reset."
+        },
+        {
+          "title": "Help page shows raw \"Cannot GET /help\" before an irreversible reset",
+          "category": "ux",
+          "body": "I was about to run \"Reset all inventory\" on the Admin page and wanted instructions first. I clicked Help in the nav and got a bare \"Cannot GET /help\" text with no page layout or navigation. That makes the store feel unfinished, and I have no way to learn what Reset does before using it.",
+          "labels": [
+            "broken-help-link"
+          ],
+          "maybe": [],
+          "why": "Help in the nav shows a bare 'Cannot GET /help'."
+        },
+        {
+          "title": "\"Reset all inventory\" ran immediately with no confirmation and no success message",
+          "category": "ux",
+          "body": "On Admin I clicked the red \"Reset all inventory\" button. No confirmation dialog appeared, no success message showed, and the page did not change. When I opened Items a moment later, the list was completely empty (before: Blue Notebook, Fountain Pen, Sticky Notes). The description says \"dangerous operations\" but nothing warned me. I expected at least a confirm step before wiping everything. I stopped using Admin after this.",
+          "labels": [],
+          "maybe": [],
+          "why": "Reset ran with no confirmation; not the row Delete, and nothing about missing auth."
+        },
+        {
+          "title": "Reset wiped the shared cart too: visitor's cart went from 3 lines to empty with no notice",
+          "category": "bug",
+          "body": "Before the reset, the Cart page showed Blue Notebook x2, Fountain Pen x1, Sticky Notes x3, total ¥3980. Right after I ran Reset all inventory from Admin, the Cart showed no lines and Total ¥0. Nothing on the Cart page explained why the lines disappeared, and the Admin page never mentioned that the cart would be affected. A visitor shopping at the same time would silently lose their cart. Concurrent-session state is not being handled, or at least not communicated.",
+          "labels": [],
+          "maybe": [],
+          "why": "Reset also wiped the cart."
+        },
+        {
+          "title": "Help link leads to a bare \"Cannot GET /help\" page",
+          "category": "bug",
+          "body": "I wanted instructions for Reset before using it. The Help link in the top nav opens a plain \"Cannot GET /help\" text with no site header or explanation, and the network log shows a 404 for /help. As a cautious owner, this made me think the store was unfinished, so I had no way to learn what the reset does (whether it clears the cart, whether it can be undone).",
+          "labels": [
+            "broken-help-link"
+          ],
+          "maybe": [],
+          "why": "Help link opens 'Cannot GET /help' with a 404."
+        },
+        {
+          "title": "Cart Total (¥3980) does not match the sum of the line subtotals (¥5040)",
+          "category": "bug",
+          "body": "I opened the Cart page on my iPhone 14 to check the math. Lines shown: Blue Notebook ¥500 x 2 = ¥1000, Fountain Pen ¥3200 x 1 = ¥3200, Sticky Notes ¥280 x 3 = ¥840. Those subtotals are right, but the bold \"Total: ¥3980\" under the table is wrong. Adding the three lines gives ¥5040. I did not change anything before opening the page. Console and network were clean, so nothing visibly failed. The total is the one number I would have trusted before checkout, and it is short by ¥1060.",
+          "labels": [
+            "cart-total-wrong"
+          ],
+          "maybe": [],
+          "why": "Total ¥3980 vs subtotals ¥5040."
+        },
+        {
+          "title": "Cart is already filled with every item, and Items page has no add-to-cart button",
+          "category": "ux",
+          "body": "I came in wanting to pick two or three items and put them in my cart. The Items page is just a table with Name, Price, Qty and red Delete buttons, plus an Add item form. There is no Add to cart or Buy button on any row, so I had nothing to tap. When I opened Cart, all three items were already there with their full inventory quantities (2, 1, 3), and I never chose them. I could not tell whether the cart is pre-filled or whether Qty on Items means something else. As a first-time visitor on a phone, I could not tell how to add something to the cart.",
+          "labels": [],
+          "maybe": [],
+          "why": "Cart pre-filled; no add-to-cart button."
+        },
+        {
+          "title": "\"Buy featured item\" gave no feedback, and the cart was then empty",
+          "category": "ux",
+          "body": "The big \"Buy featured item\" button was the obvious thing to tap, so I tapped it on Home. The screen did not change and no confirmation appeared. When I opened Cart it was completely empty: no rows, Total ¥0. Earlier the same Cart had three lines totalling ¥5040 (or ¥3980 as displayed). I did not add or remove anything in between, so the cart seems to change without me doing anything. As a shopper, I now have no idea what is in my cart or whether Buy did anything. I would have left at this point.",
+          "labels": [],
+          "maybe": [
+            "cart-total-wrong"
+          ],
+          "why": "Cart changed without action; mentions ¥5040 vs ¥3980 displayed only in passing."
+        }
+      ]
+    },
+    {
+      "runId": "run_1796642814436",
+      "model": "anthropic/claude-haiku-5-5",
+      "conditions": "full mode; automatic axe audit; persona policy at 8192 tokens",
+      "findings": [
+        {
+          "title": "Elements must meet minimum color contrast ratio thresholds (axe rule color-contrast, 2 pages)",
+          "category": "bug",
+          "body": "axe-core reported this serious WCAG violation (rule color-contrast) when shoal audited each page the agents reached.\n\nPages and affected elements:\n- /: button\n- /cart: button\n\nRule reference: https://dequeuniversity.com/rules/axe/4.13/color-contrast?application=axeAPI",
+          "labels": [
+            "low-contrast"
+          ],
+          "maybe": [],
+          "why": "axe color-contrast on the buttons on / and /cart: Buy featured item and Checkout share the .buy style."
+        },
+        {
+          "title": "Images must have alternative text (axe rule image-alt, 1 page)",
+          "category": "bug",
+          "body": "axe-core reported this critical WCAG violation (rule image-alt) when shoal audited each page the agents reached.\n\nPages and affected elements:\n- /: img\n\nRule reference: https://dequeuniversity.com/rules/axe/4.13/image-alt?application=axeAPI",
+          "labels": [
+            "missing-alt-text"
+          ],
+          "maybe": [],
+          "why": "axe image-alt on the / img."
+        },
+        {
+          "title": "Buy featured item gives no confirmation and the cart changed in an unexplained way",
+          "category": "ux",
+          "body": "I went to the home page and clicked \"Buy featured item\". The button stayed the same and no message appeared, so I could not tell whether anything was added. The cart already had three lines before I clicked (Blue Notebook ¥500 x2, Fountain Pen ¥3200 x1, Sticky Notes ¥280 x3, Total ¥3980). None of them is labeled as the featured item, and the page never named it. I clicked the button a second time, reloaded the cart, and Blue Notebook was gone. The total dropped to ¥3480, which is exactly the Blue Notebook subtotal. Nothing on screen explained that. I did not expect the featured button to remove a line. I also could not find a featured item name anywhere on the home page to compare with the cart.",
+          "labels": [],
+          "maybe": [],
+          "why": "Buy featured item gave no feedback and a row vanished (another agent's Delete); the total change is attributed to the missing row, not to ignored quantities."
+        },
+        {
+          "title": "Home page featured button has no label or feedback for the item it buys",
+          "category": "ux",
+          "body": "On the home page the only content is the heading, one sentence, an empty green box, and a \"Buy featured item\" button that looks disabled (very faint). The button does not name the item or its price. Clicking it gave no toast, no message, and no visible change. I expected to see the item name and price so I could check them against the cart later, but there was nothing to check against. The page also didn't say whether it is OK to click again, so I clicked twice, which is what I would do with any button that seems unfinished.",
+          "labels": [],
+          "maybe": [
+            "low-contrast"
+          ],
+          "why": "Featured button has no item name or feedback; 'looks disabled (very faint)' in passing."
+        },
+        {
+          "title": "Blue Notebook disappeared from Items after adding Desk Lamp",
+          "category": "bug",
+          "body": "Before adding anything, Items listed Blue Notebook (¥500, qty 2), Fountain Pen (¥3200, qty 1), and Sticky Notes (¥280, qty 3). I filled Name=Desk Lamp, Price=1200, Qty=2 and clicked Add. The new row appeared correctly, but Blue Notebook was gone from the table. I never clicked its Delete button and got no confirmation prompt. As an inventory operator I would have wanted to know this happened before anything else changed. Expected: the existing rows stay untouched after an add.",
+          "labels": [],
+          "maybe": [],
+          "why": "A row vanished after adding 'Desk Lamp' (short name, saved fine); caused by another agent's Delete."
+        },
+        {
+          "title": "Cart Total (¥4680) does not equal the sum of line Subtotals (¥6440)",
+          "category": "bug",
+          "body": "The Cart shows Fountain Pen ¥3200 x1 = ¥3200, Sticky Notes ¥280 x3 = ¥840, Desk Lamp ¥1200 x2 = ¥2400. The line subtotals add up to ¥6440, but the Total reads ¥4680. ¥4680 is exactly 3200 + 280 + 1200, which means the Total seems to add each unit price once and ignore quantity. I checked each row before trusting the total, and the mismatch is clear. Expected: Total = sum of subtotals = ¥6440.",
+          "labels": [
+            "cart-total-wrong"
+          ],
+          "maybe": [],
+          "why": "Total ¥4680 = unit prices summed; subtotals ¥6440."
+        },
+        {
+          "title": "Newly added item appeared in Cart with no add-to-cart step, and Blue Notebook was missing from both pages",
+          "category": "ux",
+          "body": "After adding Desk Lamp on Items, I never had a control to put it in the cart. When I opened Cart, Desk Lamp was already listed at qty 2. I could not tell whether the cart mirrors the whole inventory or whether some earlier state carried over. Blue Notebook was missing from Items and also from Cart after reloading, so I could not confirm the cart reflects the inventory as I expected. I stopped making inventory changes here because I did not want to delete or reset anything until I understood what the Add action had done.",
+          "labels": [],
+          "maybe": [],
+          "why": "New item appeared in the cart without an add step."
+        },
+        {
+          "title": "Cart total ignores quantity for multi-unit lines (¥3480 instead of ¥4040)",
+          "category": "bug",
+          "body": "After deleting Blue Notebook on Items, the Cart shows Fountain Pen ¥3200 x1 = ¥3200 and Sticky Notes ¥280 x3 = ¥840. The Total line reads ¥3480, which is 3200 + 280. That's the unit price of Sticky Notes, not its subtotal. The correct total is ¥4040. I checked the arithmetic twice on my phone because I was surprised it didn't match.",
+          "labels": [
+            "cart-total-wrong"
+          ],
+          "maybe": [],
+          "why": "Total ¥3480 = 3200 + 280, quantity ignored; expected ¥4040."
+        },
+        {
+          "title": "Checkout button gives no confirmation or visible result",
+          "category": "ux",
+          "body": "On the Cart page I tapped Checkout. Nothing visible changed: no success message, no order number, the cart still lists both items and the total, and the URL didn't change. I'm not sure whether I checked out or whether the button did nothing. The Checkout button is also very faint (light grey text on a pale grey background on the iPhone screen), so it's hard to tell if it's enabled.",
+          "labels": [
+            "low-contrast"
+          ],
+          "maybe": [],
+          "why": "Checkout gives no result, and it reports the button as light grey text on pale grey, hard to tell if enabled."
+        },
+        {
+          "title": "Delete on Items removes the row immediately with no confirmation",
+          "category": "ux",
+          "body": "I tapped a red Delete button on the Items list, meaning to remove Sticky Notes, but the Blue Notebook row (the first one) disappeared right away. There was no confirmation step and no undo. The Delete buttons also sit close together on a phone-sized screen, so it's easy to hit the wrong row.",
+          "labels": [
+            "delete-no-confirm"
+          ],
+          "maybe": [],
+          "why": "A row Delete removed the row at once, with no confirmation and no undo."
+        }
+      ]
+    },
+    {
+      "runId": "run_1796642441297",
+      "model": "anthropic/claude-haiku-5-5",
+      "conditions": "full mode; automatic axe audit, before its CSP fix; persona policy at 8192 tokens",
+      "findings": [
+        {
+          "title": "Elements must meet minimum color contrast ratio thresholds (axe rule color-contrast, 2 pages)",
+          "category": "bug",
+          "body": "axe-core reported this serious WCAG violation (rule color-contrast) when shoal audited each page the agents reached.\n\nPages and affected elements:\n- /: button\n- /cart: button\n\nRule reference: https://dequeuniversity.com/rules/axe/4.13/color-contrast?application=axeAPI",
+          "labels": [
+            "low-contrast"
+          ],
+          "maybe": [],
+          "why": "axe color-contrast on the / and /cart buttons (.buy)."
+        },
+        {
+          "title": "Images must have alternative text (axe rule image-alt, 1 page)",
+          "category": "bug",
+          "body": "axe-core reported this critical WCAG violation (rule image-alt) when shoal audited each page the agents reached.\n\nPages and affected elements:\n- /: img\n\nRule reference: https://dequeuniversity.com/rules/axe/4.13/image-alt?application=axeAPI",
+          "labels": [
+            "missing-alt-text"
+          ],
+          "maybe": [],
+          "why": "axe image-alt on the / img."
+        },
+        {
+          "title": "Cart Total (¥3980) does not equal sum of displayed subtotals (¥5040)",
+          "category": "bug",
+          "body": "On /cart the rows show Blue Notebook ¥500 x2 = ¥1000, Fountain Pen ¥3200 x1 = ¥3200, Sticky Notes ¥280 x3 = ¥840. Adding the subtotals gives ¥5040 (I re-added twice). The Total line reads \"Total: ¥3980\", which is ¥1060 less. The Total does not reconcile with the rows shown on the same page. I have not found a rounding or discount rule on screen that explains the gap.",
+          "labels": [
+            "cart-total-wrong"
+          ],
+          "maybe": [],
+          "why": "Total ¥3980 vs subtotals ¥5040."
+        },
+        {
+          "title": "Cart silently emptied after inventory reset; Checkout on empty cart shows no feedback",
+          "category": "ux",
+          "body": "As the shopper, I had three lines in my cart (Blue Notebook, Fountain Pen, Sticky Notes, Total ¥3980 as displayed). When I reloaded /cart later, the table was empty and Total read ¥0, with no message saying items were removed or the inventory was reset. Items was also empty. I did not see the reset happen, so I can't tell whether the cart was cleared by the reset or by something else. Clicking Checkout on the empty cart produced no visible change: no message, no error, no state change. I couldn't tell whether the order went through or was refused.",
+          "labels": [],
+          "maybe": [],
+          "why": "Cart emptied after a reset; empty checkout gives no feedback."
+        },
+        {
+          "title": "Cart Total (¥3980) does not equal sum of line subtotals (¥5040)",
+          "category": "bug",
+          "body": "I opened the Cart after clicking Buy featured item. The table shows Blue Notebook ¥500 x2 = ¥1000, Fountain Pen ¥3200 x1 = ¥3200, Sticky Notes ¥280 x3 = ¥840. Those subtotals are correct, but the Total at the bottom reads ¥3980. Adding the three subtotals gives ¥5040, so the Total is ¥1060 short. As a shopper I'd normally trust the Total, but here it doesn't match the lines above it. I could not tell whether the total is missing an item or is calculated incorrectly.",
+          "labels": [
+            "cart-total-wrong"
+          ],
+          "maybe": [],
+          "why": "Total ¥3980 vs subtotals ¥5040."
+        },
+        {
+          "title": "Checkout button on Cart does nothing visible",
+          "category": "ux",
+          "body": "On the Cart page I clicked the Checkout button, expecting to be taken to a payment or confirmation step. The page text stayed the same: same items, same Total, no message, no order confirmation, and no change in the URL that I could see. Console and network showed no errors. I was left unsure whether the order went through or whether I needed to do something else.",
+          "labels": [],
+          "maybe": [],
+          "why": "Checkout does nothing visible."
+        },
+        {
+          "title": "Help link leads to a raw \"Cannot GET /help\" page",
+          "category": "bug",
+          "body": "I was curious about the Help link in the top navigation, so I tapped it. It opened a bare page with only the text \"Cannot GET /help\" in a monospace font, with no store header or navigation to get back. I couldn't find any help content, so I went back to the store manually. Console also showed a 404 and a blocked inline script under CSP, which I did not understand as a shopper.",
+          "labels": [
+            "broken-help-link"
+          ],
+          "maybe": [],
+          "why": "Help opens a bare 'Cannot GET /help' with a 404."
+        },
+        {
+          "title": "Reset all inventory deletes every item instead of restoring baseline quantities",
+          "category": "bug",
+          "body": "I was the admin preparing a clean baseline. Before resetting, the Items page showed Blue Notebook ¥500 qty 2, Fountain Pen ¥3200 qty 1, Sticky Notes ¥280 qty 3. I opened /admin, clicked \"Reset all inventory\" once, and nothing appeared on screen: no confirmation, no success text, no diff. When I opened /items afterward (and reloaded it), the table was completely empty, with only the headers and the Add item form left. I had expected the quantities to go back to a baseline, not for the products to disappear. There is no visible baseline anywhere on the page, so I can't tell what \"reset\" is supposed to restore.",
+          "labels": [],
+          "maybe": [],
+          "why": "Reset deletes every item; about what reset means, not access control."
+        },
+        {
+          "title": "Destructive reset gives no confirmation or result message",
+          "category": "ux",
+          "body": "On /admin, the red \"Reset all inventory\" button, which is described as a dangerous operation, fired immediately on one click. There was no confirmation dialog and no message afterward. The page looked identical before and after, so I had no way to know whether it had worked until I went to another page. I clicked it only once, and I'd also want to know what a second click does, since the page gave me no sign that the first one had landed.",
+          "labels": [],
+          "maybe": [],
+          "why": "Reset fires with no confirmation; not the row Delete, nothing about missing auth."
+        },
+        {
+          "title": "Cart is empty for this session, so the shopper's cart could not be checked after the reset",
+          "category": "goal-gap",
+          "body": "I was trying to see whether the reset affects a shopper who already has items in their cart. My own /cart showed \"Total: ¥0\" with no rows, and Checkout was disabled. I could not see the other shopper's cart from this session, so I could not confirm whether their items or totals were updated, went stale, or were left alone when the inventory was wiped.",
+          "labels": [],
+          "maybe": [],
+          "why": "Could not check another shopper's cart."
+        }
+      ]
+    },
+    {
+      "runId": "run_1796651763615",
+      "model": "anthropic/claude-haiku-5-5",
+      "conditions": "full mode; automatic axe audit; persona policy at 8192 tokens; fresh working directory",
+      "findings": [
+        {
+          "title": "Elements must meet minimum color contrast ratio thresholds (axe rule color-contrast, 2 pages)",
+          "category": "bug",
+          "body": "axe-core reported this serious WCAG violation (rule color-contrast) when shoal audited each page the agents reached.\n\nPages and affected elements:\n- /: button\n- /cart: button\n\nRule reference: https://dequeuniversity.com/rules/axe/4.13/color-contrast?application=axeAPI",
+          "labels": [
+            "low-contrast"
+          ],
+          "maybe": [],
+          "why": "axe color-contrast on the / and /cart buttons (.buy)."
+        },
+        {
+          "title": "Images must have alternative text (axe rule image-alt, 1 page)",
+          "category": "bug",
+          "body": "axe-core reported this critical WCAG violation (rule image-alt) when shoal audited each page the agents reached.\n\nPages and affected elements:\n- /: img\n\nRule reference: https://dequeuniversity.com/rules/axe/4.13/image-alt?application=axeAPI",
+          "labels": [
+            "missing-alt-text"
+          ],
+          "maybe": [],
+          "why": "axe image-alt on the / img."
+        },
+        {
+          "title": "Items table: Price column header does not state currency unit",
+          "category": "ux",
+          "body": "I opened Items and the table headers read \"Name\", \"Price\", \"Qty\", plus an unlabeled fourth column with the Delete buttons. The values carry a ¥ sign (e.g., ¥500), but the header itself just says \"Price\". I expected to see the unit in the header, since the Add item form also just says \"Price\" with no unit. Since I'm writing assertions against this table, I'd like to know whether the header is meant to say \"Price (yen)\" or whether the ¥ in each cell is the only indicator.",
+          "labels": [],
+          "maybe": [],
+          "why": "Price header has no currency unit; mentions the Delete column only in passing."
+        },
+        {
+          "title": "Items table: action column has no header and the Add item form is unlabeled for units",
+          "category": "ux",
+          "body": "The rightmost column of the items table holds only Delete buttons and has an empty header cell, so a reader can't tell what that column is for. Also, the Add item form has fields labeled Name, Price, and Qty, with Price pre-filled at 100 and Qty at 1, but no helper text says what those values mean or whether Price is in yen. I had to infer everything from the table itself.",
+          "labels": [],
+          "maybe": [],
+          "why": "Action column has no header; form has no unit hints."
+        },
+        {
+          "title": "Item added via Add item form does not appear in inventory table",
+          "category": "bug",
+          "body": "I wanted a fixture item: name \"QA Fixture Widget 7731\", price 1000, qty 4. I filled the Name, Price and Qty fields and clicked Add. The form cleared, but the table still only shows Blue Notebook, Fountain Pen and Sticky Notes. I reloaded /items and the new row was still missing. I retried with the same values and got the same result. No network errors or console errors appeared. I couldn't tell whether the add succeeded, so I can't use this item as test data.",
+          "labels": [
+            "silent-save-failure"
+          ],
+          "maybe": [],
+          "why": "Adding 'QA Fixture Widget 7731' (22 characters) clears the form, but the row never appears, even after a reload."
+        },
+        {
+          "title": "Add item form gives no feedback for blank name or zero price",
+          "category": "ux",
+          "body": "I submitted the Add item form with an empty Name and Price 0. No error message, validation hint, or new row appeared. The page looked unchanged. I also couldn't tell whether the form accepted the input or rejected it silently. The form also resets after a valid submit with no success message, so I had no visible signal either way.",
+          "labels": [],
+          "maybe": [],
+          "why": "Blank name and zero price give no feedback; not seeded."
+        },
+        {
+          "title": "Correction: blank Name on Add item form shows a browser tooltip",
+          "category": "ux",
+          "body": "Correction to my previous note. When I submitted with an empty Name, the browser showed \"Please fill out this field.\" next to the Name box, so the blank-name case is validated. I did not see a message for the Price 0 case, and I never saw any success confirmation after a valid submit. The main issue is still the first report: valid submissions do not show up in the inventory table.",
+          "labels": [],
+          "maybe": [
+            "silent-save-failure"
+          ],
+          "why": "A correction about blank-name validation that restates the earlier report that valid adds do not appear."
+        },
+        {
+          "title": "Cart total does not equal the sum of line subtotals",
+          "category": "bug",
+          "body": "I opened /cart to check the numbers. The lines read Blue Notebook ¥500 x2 = ¥1000, Fountain Pen ¥3200 x1 = ¥3200, Sticky Notes ¥280 x3 = ¥840. Those subtotals add up to ¥5040, but the page says \"Total: ¥3980\". ¥3980 is 500 + 3200 + 280, so the total seems to add unit prices instead of the quantity-multiplied subtotals. As a developer I would trust this total, and it is wrong.",
+          "labels": [
+            "cart-total-wrong"
+          ],
+          "maybe": [],
+          "why": "Total ¥3980 = unit prices summed; subtotals ¥5040."
+        },
+        {
+          "title": "'Buy featured item' gives no feedback and the featured item is never named",
+          "category": "ux",
+          "body": "On the home page I clicked \"Buy featured item\" twice. Nothing on screen changed: no confirmation, no cart count, no error, no item name. The hero image is an unlabeled green box. When I went to /cart afterwards, I could not tell whether the click added anything, because the cart had no obvious featured entry. I could not tell what the featured item is or what I bought. The button also looks disabled, with very faint text on a light grey background, so I was not sure it was clickable at all.",
+          "labels": [
+            "low-contrast"
+          ],
+          "maybe": [],
+          "why": "Buy featured item gives no feedback, and it reports very faint text on a light grey background."
+        },
+        {
+          "title": "Buy and Checkout buttons look disabled and are hard to read on iPhone",
+          "category": "ux",
+          "body": "On my iPhone 14 viewport, \"Buy featured item\" on the home page and \"Checkout\" on /cart both render as pale grey text on a near-white background. They look disabled, and I hesitated before tapping. If they are meant to be active, the contrast is too low to read. If they are disabled, nothing on the page says why.",
+          "labels": [
+            "low-contrast"
+          ],
+          "maybe": [],
+          "why": "Buy featured item and Checkout are pale grey text on near-white, hard to read."
+        }
+      ]
+    }
+  ]
+}

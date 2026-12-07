@@ -104,6 +104,7 @@ function stageOf(names, body) {
   if (has("report_regression") || has("mark_verified")) return "regression";
   if (has("post_feedback") && (has("navigate") || has("view_screen"))) return "browser-agent";
   if (has("post_feedback")) return "api-explorer";
+  if (has("record_verdicts")) return "bench-judge";
   return "unknown";
 }
 
@@ -233,6 +234,15 @@ function script(stage, turn, names, body) {
         };
       }
       return { text: "Triage complete." };
+    }
+    case "bench-judge": {
+      // `npm run bench` grades a run's findings (bench/judge.ts). Give every
+      // finding a verdict and count none as a seeded bug: this proves the
+      // judge path, not a grade.
+      const user = (body.messages ?? []).find((m) => m.role === "user");
+      const count = Number((typeof user?.content === "string" ? user.content : "").match(/\[Findings: (\d+)\]/)?.[1] ?? 0);
+      const verdicts = Array.from({ length: count }, (_, i) => ({ finding: `F${i + 1}`, labels: [], reason: "Scripted judge: no grade." }));
+      return { calls: [call("record_verdicts", { verdicts })] };
     }
     case "account-manager":
       return { calls: [call("done", {})] };

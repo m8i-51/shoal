@@ -22,11 +22,28 @@ vi.mock("../trace-chunk", () => ({
   saveFindingTraceChunk: vi.fn(async () => "/logs/traces/run_1/f.zip"),
   traceAgentZipPath: vi.fn(() => "/logs/traces/run_1/a1.zip"),
 }));
-vi.mock("../click-target", () => ({
-  clickDescribedElement: vi.fn(async () => {}),
-  clickToolHasTarget: (t: { description?: string; ref?: string }) => Boolean(t.description || t.ref),
-  resolveClickLocator: vi.fn(async () => null),
+// The element a click resolves to. Plain objects stand in for the DOM; the
+// form-validation logic that reads them runs for real.
+const clickTarget = vi.hoisted(() => ({
+  element: { closest: () => null } as unknown,
+  clicks: [] as { noValidate: boolean | undefined }[],
 }));
+vi.mock("../click-target", () => {
+  const formOf = () => (clickTarget.element as { form?: { noValidate: boolean } }).form;
+  const run = async (fn: (el: unknown, arg: unknown) => unknown, arg: unknown) => fn(clickTarget.element, arg);
+  const click = async () => {
+    clickTarget.clicks.push({ noValidate: formOf()?.noValidate });
+  };
+  return {
+    clickToolHasTarget: (t: { description?: string; ref?: string }) => Boolean(t.description || t.ref),
+    resolveClickLocator: vi.fn(async () => null),
+    resolveClickLocatorOrThrow: vi.fn(async () => ({
+      evaluate: run,
+      click,
+      elementHandle: async () => ({ evaluate: run, click, dispose: async () => {} }),
+    })),
+  };
+});
 vi.mock("../select-target", () => ({
   selectDescribedOption: vi.fn(async () => {}),
 }));
@@ -119,7 +136,24 @@ function makeContext(overrides: Partial<BrowserToolContext> = {}): BrowserToolCo
 beforeEach(() => {
   initRunLog(0, "owner/repo");
   collectedFindings.length = 0;
+  clickTarget.element = { closest: () => null };
+  clickTarget.clicks.length = 0;
 });
+
+/** A submit button whose form has a required email left empty. */
+function blockedSubmitButton(opts: { noValidate?: boolean } = {}) {
+  const email = {
+    willValidate: true,
+    validity: { valid: false, valueMissing: true },
+    type: "email",
+    id: "",
+    tagName: "INPUT",
+    getAttribute: (n: string) => (n === "name" ? "email" : null),
+  };
+  const form = { elements: [email], noValidate: opts.noValidate ?? false };
+  const button = { form, type: "submit", formNoValidate: false, closest: () => button };
+  return button;
+}
 
 describe("navigate", () => {
   it("パスを訪問済みに記録しハッシュを更新する", async () => {
@@ -176,6 +210,77 @@ describe("click", () => {
     const ctx = makeContext({ mode: "full" });
     const result = await executeBrowserTool("click", { description: "Delete account" }, ctx);
     expect(result.text).toBe("Clicked: Delete account");
+  });
+
+  it("ブラウザの入力チェックが送信を止めたら、そう伝えて submit_without_browser_validation を勧める", async () => {
+    clickTarget.element = blockedSubmitButton();
+    const result = await executeBrowserTool("click", { description: "Send ticket" }, makeContext());
+    expect(result.text).toContain("Clicked: Send ticket");
+    expect(result.text).toContain("the browser stopped this submit");
+    expect(result.text).toContain("- email: required but empty");
+    expect(result.text).toContain("submit_without_browser_validation");
+    expect(clickTarget.clicks).toEqual([{ noValidate: false }]);
+  });
+
+  it("first-run と read-only にはツールを勧めない（持っていないので）", async () => {
+    clickTarget.element = blockedSubmitButton();
+    for (const ctx of [makeContext({ information: "first-run" }), makeContext({ mode: "read-only" })]) {
+      const result = await executeBrowserTool("click", { description: "Send ticket" }, ctx);
+      expect(result.text).toContain("the browser stopped this submit");
+      expect(result.text).not.toContain("submit_without_browser_validation");
+    }
+  });
+
+  it("検証がオフのフォームでは何も足さない", async () => {
+    clickTarget.element = blockedSubmitButton({ noValidate: true });
+    const result = await executeBrowserTool("click", { description: "Send ticket" }, makeContext());
+    expect(result.text).toBe("Clicked: Send ticket");
+  });
+});
+
+describe("submit_without_browser_validation", () => {
+  const tool = "submit_without_browser_validation";
+
+  it("ブラウザの検証を外して送信し、結果を画面つきで返す", async () => {
+    const button = blockedSubmitButton();
+    clickTarget.element = button;
+    const ctx = makeContext();
+    const result = await executeBrowserTool(tool, { description: "Send ticket" }, ctx);
+    expect(clickTarget.clicks).toEqual([{ noValidate: true }]);
+    expect(button.form.noValidate).toBe(false);
+    expect(result.text).toContain("with the browser's own form checks off");
+    expect(result.text).toContain("- email: required but empty");
+    expect(result.text).toContain("page: /cart → /cart");
+    expect(result.sendToClaude).toBe(true);
+    expect(result.screenshot?.filePath).toBe("/logs/shot.png");
+    expect(ctx.agentLog.actions.at(-1)?.tool).toBe(tool);
+  });
+
+  it("フォームの送信ボタンでなければ送信しない", async () => {
+    const result = await executeBrowserTool(tool, { description: "Tickets" }, makeContext());
+    expect(result.text).toContain("is not a submit button of a form");
+    expect(clickTarget.clicks).toEqual([]);
+  });
+
+  it("read-only と first-run では送信しない", async () => {
+    clickTarget.element = blockedSubmitButton();
+    const readOnly = await executeBrowserTool(tool, { description: "Send ticket" }, makeContext({ mode: "read-only" }));
+    expect(readOnly.text).toContain("READ-ONLY");
+    const firstRun = await executeBrowserTool(tool, { description: "Send ticket" }, makeContext({ information: "first-run" }));
+    expect(firstRun.text).toContain("not available");
+    expect(clickTarget.clicks).toEqual([]);
+  });
+
+  it("safe モードでは不可逆に見えるボタンを押さない", async () => {
+    clickTarget.element = blockedSubmitButton();
+    const result = await executeBrowserTool(tool, { description: "Delete account" }, makeContext({ mode: "safe" }));
+    expect(result.text).toContain("Blocked click");
+    expect(clickTarget.clicks).toEqual([]);
+  });
+
+  it("description も ref も無ければ実行しない", async () => {
+    const result = await executeBrowserTool(tool, {}, makeContext());
+    expect(result.text).toBe("submit_without_browser_validation: missing description or ref");
   });
 });
 

@@ -14,7 +14,14 @@
 import type { Page } from "playwright";
 import type { ShoalMode } from "./guardrails";
 import { guardSafeBrowserClick } from "./guardrails";
-import { clickDescribedElement, clickToolHasTarget } from "./click-target";
+import { clickToolHasTarget, resolveClickLocatorOrThrow } from "./click-target";
+import {
+  NO_VALIDATE_SUBMIT_TOOL,
+  browserBlockedHint,
+  clickWithoutBrowserValidation,
+  formatNoValidateSubmitResult,
+  readSubmitControl,
+} from "./form-validation";
 import { selectDescribedOption } from "./select-target";
 import { hashContent } from "./page-cache";
 import { runA11yAudit, formatAuditForAgent } from "./a11y-audit";
@@ -45,7 +52,16 @@ import * as log from "./log";
 export const VALID_CATEGORIES: readonly string[] = ISSUE_CATEGORIES;
 
 /** Tools whose result is worth sending back with a fresh screenshot. */
-export const TOOLS_THAT_SEND_SCREENSHOT = new Set(["navigate", "post_feedback", "view_screen"]);
+export const TOOLS_THAT_SEND_SCREENSHOT = new Set(["navigate", "post_feedback", "view_screen", NO_VALIDATE_SUBMIT_TOOL]);
+
+/**
+ * Whether this agent has submit_without_browser_validation: not in read-only
+ * mode (agent-tools.ts `browserTools`) and not for first-run personas, whose
+ * tool set is FIRST_RUN_BROWSER_TOOL_NAMES.
+ */
+function offersNoValidateSubmit(ctx: Pick<BrowserToolContext, "mode" | "information">): boolean {
+  return ctx.mode !== "read-only" && ctx.information !== "first-run";
+}
 
 export interface BrowserAction {
   timestamp: string;
@@ -164,10 +180,48 @@ export async function executeBrowserTool(
           break;
         }
         await saveSnapshotBeforeAction(page, observation);
-        await clickDescribedElement(page, { description, ref });
+        const target = await resolveClickLocatorOrThrow(page, { description, ref });
+        // Read before the click: afterwards the page may be a new one with the same button.
+        const formState = await readSubmitControl(target);
+        await target.click({ timeout: 5000 });
         await page.waitForTimeout(timings.afterClickMs);
         screenshot = await ctx.takeScreenshot(page, `click_${String(description ?? ref).slice(0, 20)}`);
-        resultText = `Clicked: ${description ?? ref}`;
+        resultText = `Clicked: ${description ?? ref}${browserBlockedHint(formState, offersNoValidateSubmit(ctx))}`;
+        break;
+      }
+      case NO_VALIDATE_SUBMIT_TOOL: {
+        const { description, ref } = input as { description?: string; ref?: string };
+        if (!clickToolHasTarget({ description, ref })) {
+          resultText = `${NO_VALIDATE_SUBMIT_TOOL}: missing description or ref`;
+          break;
+        }
+        const name = String(description ?? ref);
+        if (!offersNoValidateSubmit(ctx)) {
+          resultText = ctx.mode === "read-only"
+            ? "[Safety Mode: READ-ONLY] Forms are not submitted in this mode."
+            : `${NO_VALIDATE_SUBMIT_TOOL} is not available to you. Use click.`;
+          break;
+        }
+        const guard = await guardSafeBrowserClick(page, description ?? "", ctx.mode, ref);
+        if (!guard.allowed) {
+          log.info(`  [guardrails] blocked submit: ${name}`);
+          screenshot = await ctx.takeScreenshot(page, `blocked_submit_${name.slice(0, 20)}`);
+          resultText = guard.message;
+          break;
+        }
+        const target = await resolveClickLocatorOrThrow(page, { description, ref });
+        const formState = await readSubmitControl(target);
+        if (!formState?.submitsForm) {
+          resultText = `"${name}" is not a submit button of a form, so the browser has no form checks to skip. Use click for it.`;
+          break;
+        }
+        const urlBefore = page.url();
+        await saveSnapshotBeforeAction(page, observation);
+        await clickWithoutBrowserValidation(target);
+        await page.waitForTimeout(timings.afterClickMs);
+        screenshot = await ctx.takeScreenshot(page, `novalidate_${name.slice(0, 20)}`);
+        resultText = formatNoValidateSubmitResult(formState, name, urlBefore, page.url());
+        log.info(`  [form] submitted without the browser's checks: ${name} (${formState.invalid.length} field(s) the browser rejects)`);
         break;
       }
       case "fill": {

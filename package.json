@@ -61,6 +61,7 @@
     "auth:claude": "tsx scripts/auth-claude.ts",
     "bench": "tsx bench/index.ts",
     "bench:forms": "BENCH_VARIANT=forms tsx bench/index.ts",
+    "bench:agreement": "tsx bench/agreement.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage"

@@ -59,7 +59,7 @@ export function formatProductBrief(
 
 export function formatBrowserToolGuidance(
   information: PersonaInformation,
-  opts: { includeApiChecks: boolean },
+  opts: { includeApiChecks: boolean; includeNoValidateSubmit?: boolean },
 ): string {
   switch (information) {
     case "first-run":
@@ -85,7 +85,12 @@ ${opts.includeApiChecks ? `
 [Using check_swarm_signals]
 - Call it once mid-session to see what other agents exploring this app have reported
 - If a signal matches the area you are in, try to reproduce it as YOUR persona — a finding confirmed by different personas becomes a stronger issue
-- Report reproductions with post_feedback in your own words; do not copy the other agent's report`;
+- Report reproductions with post_feedback in your own words; do not copy the other agent's report
+${opts.includeNoValidateSubmit === false ? "" : `
+[When the browser stops a submit]
+- A required field left empty, or an email without @, makes the browser itself stop the submit. That shows only that the browser checks; the server may not
+- Try the same submit once with submit_without_browser_validation. If the app then saves or accepts the input, report a bug: the server does not validate it
+`}`;
     default: {
       const _exhaustive: never = information;
       return _exhaustive;

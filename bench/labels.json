@@ -33,7 +33,7 @@
   },
   {
     "id": "low-contrast",
-    "description": "The Buy button text is nearly the same color as its background",
+    "description": "The Buy featured item and Checkout buttons (one .buy style) have text nearly the same color as their background",
     "keywords": ["contrast", "hard to read", "barely visible", "illegible", "hard to see", "unreadable"],
     "lens": "accessibility",
     "path": "/",

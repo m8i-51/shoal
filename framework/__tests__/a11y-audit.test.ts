@@ -30,7 +30,9 @@ describe("runA11yAudit", () => {
       rawViolation({ id: "region", impact: "moderate", help: "Content should be in landmarks" }),
     ]);
     const result = await runA11yAudit(page);
-    expect(page.addScriptTag).toHaveBeenCalledWith({ content: expect.stringContaining("axe") });
+    // Injected with evaluate, not addScriptTag: a CSP that forbids inline scripts blocks the latter.
+    expect(page.evaluate).toHaveBeenNthCalledWith(1, expect.stringContaining("axe"));
+    expect(page.addScriptTag).not.toHaveBeenCalled();
     expect(result.url).toBe("http://localhost:3000/items");
     expect(result.violations.map((v) => v.id)).toEqual(["image-alt", "color-contrast", "region"]);
     expect(result.violations[1].nodes).toEqual([".buy", "#cta button"]);
