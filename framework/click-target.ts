@@ -153,11 +153,11 @@ export async function resolveClickLocator(
   return null;
 }
 
-export async function clickDescribedElement(
+/** resolveClickLocator, or an error naming what the agent asked for. */
+export async function resolveClickLocatorOrThrow(
   page: Page,
   input: { description?: string; ref?: string },
-  timeout = 5000,
-): Promise<void> {
+): Promise<Locator> {
   const loc = await resolveClickLocator(page, input);
   if (!loc) {
     const hint = input.ref?.trim()
@@ -165,5 +165,14 @@ export async function clickDescribedElement(
       : (input.description?.trim() || "(no description or ref)");
     throw new Error(`No element matching: ${hint}`);
   }
+  return loc;
+}
+
+export async function clickDescribedElement(
+  page: Page,
+  input: { description?: string; ref?: string },
+  timeout = 5000,
+): Promise<void> {
+  const loc = await resolveClickLocatorOrThrow(page, input);
   await loc.click({ timeout });
 }

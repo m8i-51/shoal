@@ -44,6 +44,14 @@ describe("formatBrowserToolGuidance", () => {
     expect(firstRun).not.toContain("check_swarm_signals");
     expect(firstRun).not.toContain("[API check]");
     expect(firstRun).not.toContain("read_page_text");
+    expect(firstRun).not.toContain("submit_without_browser_validation");
+  });
+
+  it("ブラウザが止めた送信をサーバーでも確かめるよう教える（read-only では教えない）", () => {
+    expect(formatBrowserToolGuidance("informed", { includeApiChecks: false })).toContain("submit_without_browser_validation");
+    expect(formatBrowserToolGuidance("informed", { includeApiChecks: false, includeNoValidateSubmit: false })).not.toContain(
+      "submit_without_browser_validation",
+    );
   });
 });
 
@@ -68,7 +76,13 @@ describe("browserToolsForInformation", () => {
       "check_swarm_signals",
       "view_screen",
       "click",
+      "submit_without_browser_validation",
     ]));
+  });
+
+  it("read-only では submit_without_browser_validation を渡さない", () => {
+    expect(browserTools([], false, "read-only").some((t) => t.name === "submit_without_browser_validation")).toBe(false);
+    expect(browserTools([], false, "safe").some((t) => t.name === "submit_without_browser_validation")).toBe(true);
   });
 
   it("keeps only screen tools for first-run and drops API checks", () => {

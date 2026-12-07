@@ -9,6 +9,8 @@ import type Anthropic from "@anthropic-ai/sdk";
 import type { Tool } from "./llm-client";
 import { SUGGESTED_DEVICES } from "./environment";
 import { PERSONA_CONTRACT_TOOL_SCHEMA, type PersonaInformation } from "./persona-contract";
+import { NO_VALIDATE_SUBMIT_TOOL } from "./form-validation";
+import type { ShoalMode } from "./guardrails";
 
 // ================================================================
 // API agent tools
@@ -197,11 +199,30 @@ export const PERSONA_DESIGNER_TOOLS: Anthropic.Tool[] = [
 // Browser agent tools
 // ================================================================
 
+const NO_VALIDATE_SUBMIT: Anthropic.Tool = {
+  name: NO_VALIDATE_SUBMIT_TOOL,
+  description:
+    "Submit a form like click does, but with the browser's own form checks off (required, type=email, pattern, min/max, length). " +
+    "Use it after the browser stopped a submit, to see whether the server checks the same thing. Point it at the submit button. " +
+    "Checks the app runs in its own JavaScript still run. If the app then saves or accepts the input, the server does not validate it: report a bug. " +
+    "If the app shows its own error, it works as intended. / ブラウザの入力チェックを外して送信し、サーバー側でも同じチェックがあるかを確かめる",
+  input_schema: {
+    type: "object",
+    properties: {
+      description: { type: "string", description: "Accessible name or a description of the submit button. Optional when ref is set." },
+      ref: { type: "string", description: "Optional accessibility-tree ref from read_accessibility_tree, e.g. e12" },
+    },
+    required: [],
+  },
+};
+
 /**
  * Tools a browser agent gets. The target's API tools are offered as read-only
- * cross-checks ("[API check]") only when the API lane is enabled.
+ * cross-checks ("[API check]") only when the API lane is enabled. In
+ * read-only mode no form is submitted, so submit_without_browser_validation
+ * is left out.
  */
-export function browserTools(appTools: Tool[], includeApiTools: boolean): Anthropic.Tool[] {
+export function browserTools(appTools: Tool[], includeApiTools: boolean, mode: ShoalMode = "safe"): Anthropic.Tool[] {
   return [
     ...(includeApiTools ? appTools.map((t) => ({ ...t, description: `[API check] ${t.description}` })) : []),
     SWARM_SIGNALS_TOOL,
@@ -236,6 +257,7 @@ export function browserTools(appTools: Tool[], includeApiTools: boolean): Anthro
         required: [],
       },
     },
+    ...(mode === "read-only" ? [] : [NO_VALIDATE_SUBMIT]),
     {
       name: "fill",
       description: "Type text into an input field. / 入力フィールドにテキストを入力する",

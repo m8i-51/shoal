@@ -237,7 +237,7 @@ const EXPLORER_TOOLS: Tool[] = explorerTools(APP_TOOLS);
 const REGRESSION_TOOLS: Tool[] = regressionTools(APP_TOOLS);
 
 // ブラウザレーンのツール。API レーンが有効なときだけ [API check] ツールを含める
-const BROWSER_TOOLS = browserTools(APP_TOOLS, MAX_EXPLORERS > 0);
+const BROWSER_TOOLS = browserTools(APP_TOOLS, MAX_EXPLORERS > 0, SHOAL_MODE);
 
 function makeExecutor(
   agentLog: AgentLog,
@@ -863,7 +863,7 @@ When writing the body, match the tone to the category:
 - feature-request: aspirational ("It would have been useful if...", "I wished I could...")
 - goal-gap: goal-oriented ("I was trying to X, but couldn't because...")
 
-${formatBrowserToolGuidance(information, { includeApiChecks: MAX_EXPLORERS > 0 })}
+${formatBrowserToolGuidance(information, { includeApiChecks: MAX_EXPLORERS > 0, includeNoValidateSubmit: SHOAL_MODE !== "read-only" })}
 
 ${formatFeatureReference(productSpec, information)}${assignment.actor && assignment.scenario
     ? `\n[Your Task for This Run — Two-User Scenario]\nTitle: ${assignment.scenario.title}\nSituation: ${assignment.scenario.context}\nYou are the "${assignment.actor.role}" actor. Your goal: ${assignment.actor.goal}\n\nRIGHT NOW another agent is using this app as "${assignment.actor.partnerRole}" — your actions and theirs may affect the same data at the same time.\nWhile completing your goal, pay special attention to concurrency and permission issues:\n- data that goes stale and never refreshes after the other user changes it\n- conflicting edits that silently overwrite each other\n- permission or status changes that do not take effect (or take effect inconsistently) mid-session\n- realtime updates, locks, or notifications that never arrive\nReport such issues with post_feedback (usually category "bug").\nWhen done (or if you cannot complete the goal), call post_outcome with achieved=true/false and a brief reason.`
