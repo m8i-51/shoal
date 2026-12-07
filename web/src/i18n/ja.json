@@ -35,6 +35,7 @@
     "generateDiary": "探索日誌を生成",
     "generatingDiary": "生成中…",
     "diaryError": "生成に失敗しました。LLM の設定を確認してください。",
+    "diaryNoLog": "日誌は run のログをもとに書きますが、この run にはログがありません。ターミナルから起動した run はログを保存しません。",
     "tabReport": "レポート",
     "cancel": "中止",
     "cancelConfirmLabel": "中止しますか？",

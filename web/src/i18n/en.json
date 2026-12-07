@@ -35,6 +35,7 @@
     "generateDiary": "Generate Diary",
     "generatingDiary": "Generating…",
     "diaryError": "Generation failed. Check your LLM settings.",
+    "diaryNoLog": "A diary is written from the run's log, and this run has no log. Runs started from the terminal do not save one.",
     "tabReport": "Report",
     "cancel": "Cancel run",
     "cancelConfirmLabel": "Stop this run?",
