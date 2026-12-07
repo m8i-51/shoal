@@ -41,6 +41,31 @@ export function resolveBenchModelLabel(): string {
   return `${provider}/${defaultModel}`;
 }
 
+/**
+ * The environment the bench hands to `run.ts`.
+ *
+ * `SHOAL_MODE` defaults to `full`: the target is the seeded app this process
+ * just started on localhost, and the default `safe` mode blocks the very
+ * clicks some seeded bugs need (a row Delete with no confirmation cannot be
+ * observed if the Delete click never happens). Set `SHOAL_MODE` explicitly to
+ * measure another mode.
+ */
+export function benchChildEnv(runId: string, baseUrl: string, env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  return {
+    ...env,
+    SHOAL_RUN_ID: runId,
+    BASE_URL: baseUrl,
+    MAX_EXPLORERS: "0",
+    MAX_BROWSERS: env.MAX_BROWSERS ?? "3",
+    REFRESH_SPEC: "1",
+    SHOAL_MODE: env.SHOAL_MODE ?? "full",
+    SHOAL_TRACE: env.SHOAL_TRACE ?? "0",
+    ISSUE_TRACKERS: "",
+    GITHUB_TOKEN: "",
+    GITHUB_REPO: "",
+  };
+}
+
 function runShoal(runId: string, baseUrl: string): Promise<number> {
   const tsxBin = path.join(packageRoot, "node_modules", ".bin", "tsx");
   const bin = fs.existsSync(tsxBin) ? tsxBin : "tsx";
@@ -48,18 +73,7 @@ function runShoal(runId: string, baseUrl: string): Promise<number> {
     const child = spawn(bin, [path.join(packageRoot, "run.ts")], {
       cwd: process.cwd(),
       stdio: "inherit",
-      env: {
-        ...process.env,
-        SHOAL_RUN_ID: runId,
-        BASE_URL: baseUrl,
-        MAX_EXPLORERS: "0",
-        MAX_BROWSERS: process.env.MAX_BROWSERS ?? "3",
-        REFRESH_SPEC: "1",
-        SHOAL_TRACE: process.env.SHOAL_TRACE ?? "0",
-        ISSUE_TRACKERS: "",
-        GITHUB_TOKEN: "",
-        GITHUB_REPO: "",
-      },
+      env: benchChildEnv(runId, baseUrl),
     });
     child.on("exit", (code) => resolve(code ?? 0));
   });
@@ -99,7 +113,7 @@ async function main() {
       detectionRate: Math.round(result.detectionRate * 100),
       totalFindings: result.totalFindings,
       runDate: new Date().toISOString().slice(0, 10),
-      config: `MAX_BROWSERS=${process.env.MAX_BROWSERS ?? "3"}`,
+      config: `MAX_BROWSERS=${process.env.MAX_BROWSERS ?? "3"}, SHOAL_MODE=${process.env.SHOAL_MODE ?? "full"}`,
       precision: result.precision,
       unmatchedFindings: result.unmatchedFindings,
     });

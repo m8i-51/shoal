@@ -53,7 +53,11 @@ interface RawAxeResult {
 }
 
 export async function runA11yAudit(page: Page): Promise<A11yAuditResult> {
-  await page.addScriptTag({ content: getAxeSource() });
+  // Evaluated rather than added as a <script> tag: a page whose Content
+  // Security Policy forbids inline scripts (Express's own 404 page sends
+  // `default-src 'none'`) blocks addScriptTag, but not code the browser is
+  // driven to evaluate.
+  await page.evaluate(getAxeSource());
 
   const raw = await page.evaluate(async () => {
     // @ts-expect-error axe は上で注入済み

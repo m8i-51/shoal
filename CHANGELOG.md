@@ -12,13 +12,21 @@ to `0.1.20` or earlier, so those releases are not separately documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **Every page the browser agents reach gets an axe-core audit.** `run_a11y_audit` was there for agents to call, but no agent called it in 14 bench runs, and the seeded missing alt text was never reported. shoal now runs the audit once per page per run (up to 30 pages) and, after the lanes finish, files each critical or serious rule as one `bug` finding that lists the pages and elements it failed on. Moderate and minor rules are left to agents' own audits. No LLM call is involved. `SHOAL_A11Y_AUTO=0` turns it off.
+
 ### Changed
+
+- **The bench runs in `full` mode.** `npm run bench` now passes `SHOAL_MODE=full` to its run unless `SHOAL_MODE` is set. Its target is the seeded app it starts on localhost, and `safe` mode blocked the row Delete click, so the seeded "delete with no confirmation" bug could not be observed. Recorded scores note the mode in `config`.
+- **The persona policy has room to finish.** Its answer (app type, user types, 5–8 recruits with behavioral contracts, instructions) was capped at 1024 tokens and ended on `max_tokens` in every bench run with Claude Haiku 5.5, thinking headroom included. The cap is now 8192.
 
 - **The default model is Claude Haiku 5.5.** Anthropic uses `claude-haiku-5-5`. Bedrock uses `anthropic.claude-haiku-5-5` on Claude in Amazon Bedrock (`AnthropicBedrockMantle`, API version `2026-10-21`). `LLM_MODEL` still overrides either default. Dated InvokeModel ids are a different API and are not what the Bedrock client calls. `@anthropic-ai/bedrock-sdk` 1.1.2 requires `@anthropic-ai/sdk` 1.x, so that dependency moves from 0.128.0 to 1.8.0 and the direct Anthropic client sends `2026-10-21` as well.
 - **Models that think by default get room to think.** Claude 5-generation models (Haiku 5.5 included) think unless a request turns it off, and thinking counts toward `max_tokens`. Every Messages call to one of them now gets 4096 more `max_tokens` than the call site asks for, so thinking cannot use up a cap sized for the answer. A turn that still ends on `max_tokens`, or on a `refusal`, is logged as a warning instead of ending silently.
 
 ### Fixed
 
+- **`run_a11y_audit` failed on pages with a strict Content Security Policy.** axe-core was injected with `addScriptTag`, which a CSP that forbids inline scripts blocks (Express's own 404 page sends `default-src 'none'`). It is now evaluated in the page, which a CSP does not block.
 - **Claude Haiku 4.5 was priced at Haiku 3.5's rate.** The cost table had $0.80 / $4 per million input / output tokens for `claude-haiku-4-5` and `anthropic.claude-haiku-4-5-20251001-v1:0`. Anthropic's list price is $1 / $5, and so is Bedrock's global-endpoint price, so `SHOAL_MAX_USD` undercounted Haiku 4.5 runs by about 20%. Both are now $1 / $5. Claude Haiku 3.5 stays at $0.80 / $4.
 
 ### Breaking

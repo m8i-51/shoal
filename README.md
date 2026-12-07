@@ -311,7 +311,7 @@ shoal gets smarter with each run.
 
 **Swarm signals** — agents in the same run share a blackboard. A `check_swarm_signals` tool shows each agent what the others have just reported; when a signal matches the area an agent is in, it tries to reproduce the problem from its own perspective. Findings corroborated by multiple different personas merge into much stronger issues at triage.
 
-**Environment personas** — a persona's environment is part of who they are. The persona designer can give recruits a real browsing environment — a phone (actual Playwright device emulation with touch and mobile viewport), a non-default locale, dark mode, reduced motion, or a slow 3G connection — matched to the persona's life. Mobile and accessibility findings come from actually experiencing the app in that environment, not from guessing. Browser agents also carry a `run_a11y_audit` tool (axe-core) that measures WCAG violations on the current page, so accessibility findings cite specific rules and elements as evidence.
+**Environment personas** — a persona's environment is part of who they are. The persona designer can give recruits a real browsing environment — a phone (actual Playwright device emulation with touch and mobile viewport), a non-default locale, dark mode, reduced motion, or a slow 3G connection — matched to the persona's life. Mobile and accessibility findings come from actually experiencing the app in that environment, not from guessing. Browser agents also carry a `run_a11y_audit` tool (axe-core) that measures WCAG violations on the current page, so accessibility findings cite specific rules and elements as evidence. Independently of any persona, shoal also runs that audit once on every page the agents reach and files each critical or serious axe rule as one finding listing the pages it failed on — no LLM cost, and it does not depend on an agent choosing to look (`SHOAL_A11Y_AUTO=0` turns it off).
 
 **Adoption feedback** — when triage files an issue, shoal remembers which perspectives (lenses / scenarios) produced it. On later runs it checks how your team closed those issues — fixed counts as *adopted*, closed as not-planned counts as *rejected* — and feeds the adoption rates back into persona recruitment and scenario design. Perspectives whose findings the team acts on get recruited more; ones that keep getting rejected fade (but never disappear — a rejected finding may just be low priority).
 
@@ -373,6 +373,7 @@ shoal serve --env-file apps/shoal/.env
 | `ISSUE_TRACKERS` | — | Comma-separated list of active trackers: `github`, `jira`, `notion`, `backlog`, `asana` |
 | `SHOAL_MODE` | `safe` | Safety mode: `read-only` \| `safe` \| `full` (see below) |
 | `SHOAL_DESTRUCTIVE_PATTERNS` | — | Comma-separated extra regex sources (case-insensitive) appended to `safe` mode's destructive-click detector, on top of the built-in English and Japanese patterns. Invalid entries are skipped with a warning |
+| `SHOAL_A11Y_AUTO` | `1` | Run axe-core once on every page browser agents reach and file critical/serious WCAG violations as findings (`0` to disable). Up to 30 pages per run, no LLM cost |
 | `SHOAL_TRACE` | `1` | Record Playwright traces of browser agent sessions (`0` to disable). Each finding gets a trace chunk at save time (`logs/traces/<run>/<findingId>.zip`); the agent session trace remains at `logs/traces/<run>/<agentId>.zip` |
 | `REFRESH_SPEC` | — | Set to `1` to re-run product discovery |
 | `SHOAL_RETENTION_DAYS` | `30` | Days of `logs/screenshots/run_*` and `logs/traces/run_*` to keep; older run directories are deleted at the start of each run. `0` disables pruning |
@@ -535,6 +536,8 @@ How well does the swarm actually detect problems? `bench/` ships **two sample ap
 | `forms` | Support ticket form | 3 | `bench/labels-forms.json` |
 
 Each label includes `lens`, `path`, and `category` metadata for per-area scoring.
+
+The bench runs with `SHOAL_MODE=full` unless you set `SHOAL_MODE` yourself. The target is the seeded app the bench starts on localhost, and `safe` mode blocks clicks some seeded bugs need (a Delete with no confirmation cannot be seen if the Delete click is blocked).
 
 ```bash
 npm run bench                         # store variant

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { resolveBenchModelLabel } from "../index";
+import { benchChildEnv, resolveBenchModelLabel } from "../index";
 
 const ENV_KEYS = ["LLM_PROVIDER", "LLM_MODEL", "ANTHROPIC_API_KEY", "ANTHROPIC_MODEL", "OPENAI_MODEL", "SHOAL_MODEL"] as const;
 let saved: Record<string, string | undefined>;
@@ -37,5 +37,26 @@ describe("resolveBenchModelLabel", () => {
 
   it("常に 'unknown' ではない具体的な値を返す（過去の回帰の再発防止）", () => {
     expect(resolveBenchModelLabel()).not.toContain("unknown");
+  });
+});
+
+describe("benchChildEnv", () => {
+  it("SHOAL_MODE 未指定なら full で走らせる — safe だと仕込んだ Delete のクリックがブロックされて検出できない", () => {
+    const env = benchChildEnv("run_1", "http://localhost:4319", {});
+    expect(env.SHOAL_MODE).toBe("full");
+  });
+
+  it("SHOAL_MODE を明示すればそれを尊重する", () => {
+    const env = benchChildEnv("run_1", "http://localhost:4319", { SHOAL_MODE: "safe" });
+    expect(env.SHOAL_MODE).toBe("safe");
+  });
+
+  it("run ID・URL を渡し、外部トラッカーへの投稿は無効にする", () => {
+    const env = benchChildEnv("run_1", "http://localhost:4319", { GITHUB_TOKEN: "secret", GITHUB_REPO: "o/r" });
+    expect(env.SHOAL_RUN_ID).toBe("run_1");
+    expect(env.BASE_URL).toBe("http://localhost:4319");
+    expect(env.ISSUE_TRACKERS).toBe("");
+    expect(env.GITHUB_TOKEN).toBe("");
+    expect(env.GITHUB_REPO).toBe("");
   });
 });

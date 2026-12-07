@@ -41,7 +41,11 @@ export async function designOrg(spec: ProductSpec, client: LLMClient, model: str
     provider: process.env.LLM_PROVIDER ?? "anthropic",
     client,
     model,
-    maxTokens: 1024,
+    // The answer itself is long (classification, user types, 5–8 recruits
+    // with behavioral contracts, instructions), so 1024 cut it short on every
+    // bench run even with the thinking headroom added on top. The cap only
+    // bounds the response; unused tokens cost nothing.
+    maxTokens: 8192,
     system: `You are a software QA expert.
 Given an app specification, infer the organization and user base,
 then define an agent recruitment policy for testing.`,

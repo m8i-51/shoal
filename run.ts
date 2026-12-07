@@ -18,6 +18,7 @@ import { runAgentLoop, sleep, rateLimitRetries } from "./framework/agent-loop";
 import { runToolSession } from "./framework/tool-session";
 import { ToolSessionNoOpError, type ToolResultContent } from "./framework/tool-types";
 import { collectedFindings, initRunLog, saveRunLog, saveFinding, getSwarmSignals, runLog } from "./framework/findings";
+import { A11yAutoAudit, isA11yAutoEnabled } from "./framework/a11y-auto";
 import { loadAgents, addAgent, retireAgent, recordAgentMemories, formatAgentMemories, buildMemoryInputs, isFixedAgent, agentOrigin, resolveAgentAccountRole, type Agent } from "./framework/agent-store";
 import { formatPersonaContract, parsePersonaContract, parseBrowserInformationMode, effectiveInformation, PERSONA_CONTRACT_GENERATION_SPEC, isBoundaryPushingAgent, BOUNDARY_PUSHING_SEED, type AgentLane, type BrowserInformationMode, type PersonaInformation } from "./framework/persona-contract";
 import { formatGoalsSection, formatAppOverview, formatFeatureReference, formatBrowserToolGuidance } from "./framework/browser-prompt";
@@ -781,6 +782,8 @@ type BrowserAgentExtras = {
   closedIssues?: ClosedIssue[];
   logPrefix?: string;
   lane?: AgentLane;
+  /** Run-wide automatic axe audit; each path is audited once across all lanes. */
+  a11yAudit?: A11yAutoAudit;
 };
 
 async function runBrowserAgent(
@@ -875,6 +878,7 @@ ${untrustedContentPrompt()}`;
   const startUrl = resolveLoginUrl(BASE_URL, authPlan.startPath);
   await page.goto(startUrl, { waitUntil: "load", timeout: 15000 });
   await page.waitForTimeout(RUN_TIMINGS.agentStartupMs);
+  await extras.a11yAudit?.auditPage(page, normalizePath(page.url(), siteMapOrigin));
   const initialScreenshot = await takeScreenshot(page, "initial");
   if (exploreGraph) {
     try {
@@ -929,6 +933,8 @@ ${untrustedContentPrompt()}`;
         information,
       });
       log.info(`  → ${formatToolCallLog(t.name, input, 60)}`);
+
+      await extras.a11yAudit?.auditPage(page, normalizePath(page.url(), siteMapOrigin));
 
       if (siteMap) {
         try {
@@ -1296,6 +1302,7 @@ export async function main() {
     const sharedExploreGraph = loadExploreGraph(siteMapOrigin);
     log.info(`  ${formatExploreGraphLogLine(sharedExploreGraph)}`);
     const discoverBudget = { used: 0 };
+    const a11yAutoAudit = isA11yAutoEnabled() ? new A11yAutoAudit() : undefined;
 
     // 5.5 HR agent
     // 5.5 HR agent — fixed members first, then align autos to autoSlots
@@ -1492,7 +1499,7 @@ export async function main() {
           onPage: (page) => applyNetworkThrottle(page, agent.environment?.networkThrottle),
         }),
         async (page) => {
-          const log = await runBrowserAgent(agent, page, productSpec, assignment, scenarioOutcomes, authPlan, sharedSiteMap, runLog.runId, discoverBudget, { extraPrompt: areaHint }, sharedExploreGraph);
+          const log = await runBrowserAgent(agent, page, productSpec, assignment, scenarioOutcomes, authPlan, sharedSiteMap, runLog.runId, discoverBudget, { extraPrompt: areaHint, a11yAudit: a11yAutoAudit }, sharedExploreGraph);
           return { kind: "browser", agent, log };
         },
       );
@@ -1579,6 +1586,12 @@ Rules:
     const reconciled = reconcileMultiActorOutcomes(scenarioOutcomes, scenarios);
     scenarioOutcomes.length = 0;
     scenarioOutcomes.push(...reconciled);
+
+    if (a11yAutoAudit) {
+      const a11yFindings = a11yAutoAudit.buildFindings(runLog.runId);
+      for (const finding of a11yFindings) saveFinding(finding);
+      log.info(`\n[a11y-auto] ${a11yAutoAudit.auditedPaths.length} page(s) audited, ${a11yFindings.length} finding(s) from critical/serious axe rules`);
+    }
 
     // 9. triage (API + browser findings)
     await sleep(RUN_TIMINGS.beforeTriageMs);
