@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(gh api -X PUT repos/m8i-51/shoal/pulls/*/merge *)"
+    ]
+  }
+}
