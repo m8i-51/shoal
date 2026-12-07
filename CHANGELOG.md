@@ -17,6 +17,10 @@ to `0.1.20` or earlier, so those releases are not separately documented here.
 - **The default model is Claude Haiku 5.5.** Anthropic uses `claude-haiku-5-5`. Bedrock uses `anthropic.claude-haiku-5-5` on Claude in Amazon Bedrock (`AnthropicBedrockMantle`, API version `2026-10-21`). `LLM_MODEL` still overrides either default. Dated InvokeModel ids are a different API and are not what the Bedrock client calls. `@anthropic-ai/bedrock-sdk` 1.1.2 requires `@anthropic-ai/sdk` 1.x, so that dependency moves from 0.128.0 to 1.8.0 and the direct Anthropic client sends `2026-10-21` as well.
 - **Models that think by default get room to think.** Claude 5-generation models (Haiku 5.5 included) think unless a request turns it off, and thinking counts toward `max_tokens`. Every Messages call to one of them now gets 4096 more `max_tokens` than the call site asks for, so thinking cannot use up a cap sized for the answer. A turn that still ends on `max_tokens`, or on a `refusal`, is logged as a warning instead of ending silently.
 
+### Fixed
+
+- **Claude Haiku 4.5 was priced at Haiku 3.5's rate.** The cost table had $0.80 / $4 per million input / output tokens for `claude-haiku-4-5` and `anthropic.claude-haiku-4-5-20251001-v1:0`. Anthropic's list price is $1 / $5, and so is Bedrock's global-endpoint price, so `SHOAL_MAX_USD` undercounted Haiku 4.5 runs by about 20%. Both are now $1 / $5. Claude Haiku 3.5 stays at $0.80 / $4.
+
 ### Breaking
 
 - **Bedrock no longer reaches Claude models older than 4.7.** The Bedrock client is `AnthropicBedrockMantle` with API version `2026-10-21`, which Bedrock accepts only for Claude 4.7 and later. An `LLM_MODEL` of Claude Haiku 4.5, Sonnet 4.5 / 4.6 or Opus 4.6 on Bedrock, or any dated InvokeModel id (`…-v1:0`), fails. Use `anthropic.claude-haiku-5-5` (the default) or another 4.7-or-later model.

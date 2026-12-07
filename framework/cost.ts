@@ -23,9 +23,10 @@ const ANTHROPIC_PRICING: Record<string, { input: number; output: number }> = {
   // 100,000 tokens are $0.50 / $2.50. This table has no prompt-length tier,
   // so the spend cap uses the up-to-100k rate.
   "claude-haiku-5-5":           { input: 0.10 / 1e6, output: 0.50 / 1e6 },
-  // Claude 4.x Haiku
-  "claude-haiku-4-5-20251001":  { input: 0.8 / 1e6, output: 4 / 1e6   },
-  "claude-haiku-4-5":           { input: 0.8 / 1e6, output: 4 / 1e6   },
+  // Claude Haiku 4.5. Anthropic list price $1 / $5 per MTok (pricing page,
+  // checked 2026-12-07). $0.80 / $4 is Haiku 3.5's price, not this model's.
+  "claude-haiku-4-5-20251001":  { input: 1 / 1e6,   output: 5 / 1e6   },
+  "claude-haiku-4-5":           { input: 1 / 1e6,   output: 5 / 1e6   },
   // Claude 3.7
   "claude-3-7-sonnet-20250219": { input: 3 / 1e6,   output: 15 / 1e6  },
   "claude-3-7-sonnet":          { input: 3 / 1e6,   output: 15 / 1e6  },
@@ -62,8 +63,12 @@ const BEDROCK_PRICING: Record<string, { input: number; output: number }> = {
   // geo are $0.11 / $0.55, and prompts over 100k tokens are 5× either rate.
   // Flat entry, same as the other Claude 5 rows: the global ≤100k rate.
   "anthropic.claude-haiku-5-5":                { input: 0.10 / 1e6, output: 0.50 / 1e6 },
-  // Claude 4.x Haiku
-  "anthropic.claude-haiku-4-5-20251001-v1:0":  { input: 0.8 / 1e6, output: 4 / 1e6   },
+  // Claude Haiku 4.5. Global endpoint $1 / $5 per MTok, same as the Claude
+  // API. Regional prefixes (us./eu./jp./apac./au.) carry a 10% premium,
+  // $1.10 / $5.50 (Anthropic pricing page and Bedrock docs, checked
+  // 2026-12-07; aws.amazon.com was not reachable to cross-check). Flat entry,
+  // same as the other rows: the global rate.
+  "anthropic.claude-haiku-4-5-20251001-v1:0":  { input: 1 / 1e6,   output: 5 / 1e6   },
   // Claude 3.7
   "anthropic.claude-3-7-sonnet-20250219-v1:0": { input: 3 / 1e6,   output: 15 / 1e6  },
   // Claude 3.5
