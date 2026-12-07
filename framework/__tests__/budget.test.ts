@@ -13,7 +13,7 @@ import {
   resolveBudgetLimit,
 } from "../budget";
 
-const HAIKU = "claude-haiku-4-5-20251001"; // $0.8/M in, $4/M out
+const HAIKU = "claude-haiku-4-5-20251001"; // $1/M in, $5/M out
 
 describe("resolveBudgetLimit", () => {
   it("未設定なら上限なし", () => {
@@ -49,19 +49,19 @@ describe("budget accounting", () => {
     recordSpend(HAIKU, "anthropic", 1000, 1000);
     expect(isBudgetExceeded()).toBe(false);
     expect(() => assertWithinBudget()).not.toThrow();
-    expect(getBudgetState().spentUSD).toBeCloseTo(0.0048, 6);
+    expect(getBudgetState().spentUSD).toBeCloseTo(0.006, 6);
   });
 
   it("上限に達したら以降の呼び出しを拒否する", () => {
-    // 1M in + 1M out = $0.8 + $4.0 = $4.8 > $1
+    // 1M in + 1M out = $1.0 + $5.0 = $6.0 > $1
     recordSpend(HAIKU, "anthropic", 1_000_000, 1_000_000);
     expect(isBudgetExceeded()).toBe(true);
     expect(() => assertWithinBudget()).toThrow(BudgetExceededError);
   });
 
   it("ちょうど上限に達した時点で止める", () => {
-    initBudget({ SHOAL_MAX_USD: "0.0008" } as NodeJS.ProcessEnv);
-    recordSpend(HAIKU, "anthropic", 1000, 0); // exactly $0.0008
+    initBudget({ SHOAL_MAX_USD: "0.001" } as NodeJS.ProcessEnv);
+    recordSpend(HAIKU, "anthropic", 1000, 0); // exactly $0.001
     expect(isBudgetExceeded()).toBe(true);
   });
 
@@ -86,11 +86,11 @@ describe("budget accounting", () => {
   });
 
   it("複数回の呼び出しが積み上がる", () => {
-    recordSpend(HAIKU, "anthropic", 100_000, 100_000); // $0.48
+    recordSpend(HAIKU, "anthropic", 60_000, 60_000); // $0.36
     expect(isBudgetExceeded()).toBe(false);
-    recordSpend(HAIKU, "anthropic", 100_000, 100_000); // $0.96
+    recordSpend(HAIKU, "anthropic", 60_000, 60_000); // $0.72
     expect(isBudgetExceeded()).toBe(false);
-    recordSpend(HAIKU, "anthropic", 100_000, 100_000); // $1.44 > $1
+    recordSpend(HAIKU, "anthropic", 60_000, 60_000); // $1.08 > $1
     expect(isBudgetExceeded()).toBe(true);
   });
 });
@@ -168,7 +168,7 @@ describe("budget messages", () => {
     recordSpend(HAIKU, "anthropic", 1_000_000, 1_000_000);
     const line = budgetStopLine();
     expect(line).toContain("$1.00");
-    expect(line).toContain("4.8");
+    expect(line).toContain("6.00");
   });
 
   it("価格不明の呼び出しがあった場合は但し書きを添える", () => {

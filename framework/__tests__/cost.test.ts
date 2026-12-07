@@ -63,13 +63,13 @@ describe("estimateCost — Anthropic", () => {
 
   it("claude-haiku-4-5-20251001 の料金を計算する", async () => {
     const cost = await estimateCost("claude-haiku-4-5-20251001", "anthropic", 1_000_000, 500_000);
-    // input: 0.8/1M × 1M = 0.8, output: 4/1M × 500k = 2.0 → 2.8
-    expect(cost).toBeCloseTo(2.8, 5);
+    // input: 1/1M × 1M = 1.0, output: 5/1M × 500k = 2.5 → 3.5
+    expect(cost).toBeCloseTo(3.5, 5);
   });
 
   it("prefix match — claude-haiku-4-5-xxx はキーに一致する", async () => {
     const cost = await estimateCost("claude-haiku-4-5-some-suffix", "anthropic", 1_000_000, 0);
-    expect(cost).toBeCloseTo(0.8, 5);
+    expect(cost).toBeCloseTo(1.0, 5);
   });
 
   it("不明モデルは null", async () => {
@@ -132,8 +132,8 @@ describe("estimateCost — Bedrock", () => {
 
   it("jp. プレフィックス付き Claude 4.5 Haiku の料金を計算する", async () => {
     const cost = await estimateCost("jp.anthropic.claude-haiku-4-5-20251001-v1:0", "bedrock", 1_000_000, 500_000);
-    // input: 0.8/1M + output: 4/1M × 500k = 2.8
-    expect(cost).toBeCloseTo(2.8, 5);
+    // global rate: input 1/1M × 1M = 1.0 + output 5/1M × 500k = 2.5 → 3.5
+    expect(cost).toBeCloseTo(3.5, 5);
   });
 
   it("インファレンスプロファイル ID (バージョンサフィックスなし) の料金を計算する", async () => {

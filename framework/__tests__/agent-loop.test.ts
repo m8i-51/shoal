@@ -286,7 +286,7 @@ describe("createMessageWithRetry — spend cap", () => {
 
   it("上限に達していれば呼び出しを開始しない", async () => {
     initBudget({ SHOAL_MAX_USD: "0.001" } as NodeJS.ProcessEnv);
-    recordSpend(HAIKU, "anthropic", 1_000_000, 0); // $0.80 > $0.001
+    recordSpend(HAIKU, "anthropic", 1_000_000, 0); // $1.00 > $0.001
 
     const createMessage = vi.fn();
     await expect(
@@ -300,7 +300,7 @@ describe("createMessageWithRetry — spend cap", () => {
 
     const createMessage = vi.fn(async () => {
       // 別レーンがこの待機中に上限を使い切った、という状況を再現する
-      recordSpend(HAIKU, "anthropic", 2_000_000, 0); // $1.60 > $1
+      recordSpend(HAIKU, "anthropic", 2_000_000, 0); // $2.00 > $1
       throw Object.assign(new Error("429"), {
         status: 429,
         headers: { get: () => "0" },
