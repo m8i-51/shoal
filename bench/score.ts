@@ -43,6 +43,14 @@ export interface BenchScoreEntry {
   scorer?: string;
   /** The keyword scorer's detection rate (0-100) for the same run, kept next to a judge score for comparison. */
   keywordDetectionRate?: number;
+  /**
+   * Runs behind this entry (`BENCH_RUNS`). With more than one, `detectionRate`,
+   * `precision` and `keywordDetectionRate` are means, and `totalFindings` and
+   * `unmatchedFindings` are per-run means, rounded. Absent means one run.
+   */
+  runs?: number;
+  /** Lowest and highest detection rate (0-100) among the runs, when there were several. */
+  detectionRange?: [number, number];
 }
 
 export interface PublishedBenchScores {
@@ -181,9 +189,15 @@ export function recordBenchScore(
   scoresPath = path.join(benchDir, "scores.json"),
 ): PublishedBenchScores {
   const published = loadPublishedScores(scoresPath);
-  const withoutDuplicate = published.entries.filter(
-    (e) => !(e.variant === entry.variant && e.model === entry.model && e.runDate === entry.runDate),
-  );
+  // Same variant, model, day, scorer and number of runs replaces the older
+  // entry; a one-run check on the day of a five-run baseline does not.
+  const sameKind = (e: BenchScoreEntry) =>
+    e.variant === entry.variant &&
+    e.model === entry.model &&
+    e.runDate === entry.runDate &&
+    (e.runs ?? 1) === (entry.runs ?? 1) &&
+    (e.scorer ?? "keyword") === (entry.scorer ?? "keyword");
+  const withoutDuplicate = published.entries.filter((e) => !sameKind(e));
   // `precision: null` means "zero findings, precision is undefined" — drop
   // the key entirely rather than persist a literal `null`, which would read
   // as 0% to any consumer of bench/scores.json that doesn't special-case it
@@ -205,6 +219,13 @@ function formatScorer(scorer: string | undefined): string {
   return scorer.startsWith("judge:") ? `judge (${scorer.slice("judge:".length)})` : scorer;
 }
 
+/** `57%`, or for several runs `57% (43–71%, 5 runs)`. */
+function formatDetection(entry: BenchScoreEntry): string {
+  if (!entry.runs || entry.runs <= 1) return `${entry.detectionRate}%`;
+  const range = entry.detectionRange ? `${entry.detectionRange[0]}–${entry.detectionRange[1]}%, ` : "";
+  return `${entry.detectionRate}% (${range}${entry.runs} runs)`;
+}
+
 export function formatPublishedScoresMarkdown(scores: PublishedBenchScores): string {
   if (scores.entries.length === 0) {
     return "_No published scores yet. Run `BENCH_RECORD=1 npm run bench` to append results to `bench/scores.json`._";
@@ -217,7 +238,7 @@ export function formatPublishedScoresMarkdown(scores: PublishedBenchScores): str
     const precision = entry.precision != null ? `${Math.round(entry.precision * 100)}%` : "—";
     const unmatched = entry.unmatchedFindings !== undefined ? String(entry.unmatchedFindings) : "—";
     lines.push(
-      `| ${entry.variant} | ${entry.model} | ${formatScorer(entry.scorer)} | ${entry.detectionRate}% | ${precision} | ${entry.totalFindings} | ${unmatched} | ${entry.runDate} | ${entry.config ?? "—"} |`,
+      `| ${entry.variant} | ${entry.model} | ${formatScorer(entry.scorer)} | ${formatDetection(entry)} | ${precision} | ${entry.totalFindings} | ${unmatched} | ${entry.runDate} | ${entry.config ?? "—"} |`,
     );
   }
   return lines.join("\n");

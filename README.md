@@ -539,7 +539,7 @@ Each label includes `lens`, `path`, and `category` metadata for per-area scoring
 
 The bench runs with `SHOAL_MODE=full` unless you set `SHOAL_MODE` yourself. The target is the seeded app the bench starts on localhost, and `safe` mode blocks clicks some seeded bugs need (a Delete with no confirmation cannot be seen if the Delete click is blocked).
 
-Each bench run works in a new directory of its own, `logs/bench/<variant>_<runId>/`. It starts with no agents, coverage, personas or `shoal.config.ts` from earlier runs or from your project, and its findings, report and screenshots stay in that directory. Set `BENCH_WORKDIR` to reuse one directory across runs and measure what carried-over state changes. The run does not read `.env` again (the bench sets `SHOAL_ENV_PRELOADED=1` for it), so a `BASE_URL` or tracker token in your `.env` cannot point it at your real app.
+Each bench run works in a new directory of its own, `logs/bench/<variant>_<runId>/`. It starts with no agents, coverage, personas or `shoal.config.ts` from earlier runs or from your project, and its findings, report and screenshots stay in that directory. Set `BENCH_WORKDIR` to reuse one directory across runs and measure what carried-over state changes; with `BENCH_RUNS`, the per-run lines then show it run by run. The run does not read `.env` again (the bench sets `SHOAL_ENV_PRELOADED=1` for it), so a `BASE_URL` or tracker token in your `.env` cannot point it at your real app.
 
 ```bash
 npm run bench                         # store variant
@@ -547,6 +547,7 @@ npm run bench:forms                   # forms variant
 SHOAL_BENCH_MIN=60 npm run bench      # exit non-zero below 60% detection (CI regression gate)
 BENCH_RECORD=1 npm run bench          # append model score to bench/scores.json
 BENCH_WORKDIR=logs/bench/warm npm run bench   # reuse one directory, so state carries over
+BENCH_RUNS=5 npm run bench            # five runs, each on a fresh copy of the app: mean, range, per-bug counts
 BENCH_JUDGE=0 npm run bench           # score with keywords only, no judge call
 npm run bench:agreement               # check both scorers against the hand-labeled findings in bench/gold/
 ```

@@ -512,7 +512,7 @@ workflow は毎週月曜 09:00 UTC に自動実行され、Actions タブから�
 
 ベンチは、`SHOAL_MODE` を自分で指定しない限り `SHOAL_MODE=full` で走る。対象はベンチが localhost で起動するバグ入りのアプリで、`safe` モードでは一部の仕込みバグに必要なクリックが止められるため（Delete のクリックが止められると、確認なしで消えることを観察できない）。
 
-ベンチの各回は、その回専用の新しいディレクトリ `logs/bench/<variant>_<runId>/` で動く。それまでの回や自分のプロジェクトのエージェント・カバレッジ・ペルソナ・`shoal.config.ts` は引き継がず、findings・レポート・スクリーンショットもそのディレクトリに残る。状態の持ち越しで何が変わるかを測りたいときは、`BENCH_WORKDIR` で同じディレクトリを使い回す。また、ベンチが起動する run は `.env` を読み直さない（ベンチが `SHOAL_ENV_PRELOADED=1` を渡す）。そのため、`.env` の `BASE_URL` やトラッカーのトークンで本物のアプリに向いてしまうことはない。
+ベンチの各回は、その回専用の新しいディレクトリ `logs/bench/<variant>_<runId>/` で動く。それまでの回や自分のプロジェクトのエージェント・カバレッジ・ペルソナ・`shoal.config.ts` は引き継がず、findings・レポート・スクリーンショットもそのディレクトリに残る。状態の持ち越しで何が変わるかを測りたいときは、`BENCH_WORKDIR` で同じディレクトリを使い回す。`BENCH_RUNS` と組み合わせると、回ごとの行で持ち越しの効果が見える。また、ベンチが起動する run は `.env` を読み直さない（ベンチが `SHOAL_ENV_PRELOADED=1` を渡す）。そのため、`.env` の `BASE_URL` やトラッカーのトークンで本物のアプリに向いてしまうことはない。
 
 ```bash
 npm run bench                         # store バリアント
@@ -520,6 +520,7 @@ npm run bench:forms                   # forms バリアント
 SHOAL_BENCH_MIN=60 npm run bench      # 検出率 60% 未満で非ゼロ終了（CI の回帰ゲート）
 BENCH_RECORD=1 npm run bench          # モデル別スコアを bench/scores.json に追記
 BENCH_WORKDIR=logs/bench/warm npm run bench   # 同じディレクトリを使い回し、状態を持ち越す
+BENCH_RUNS=5 npm run bench            # 5 回回す（毎回アプリを作り直す）。平均・範囲・バグごとの検出回数を出す
 BENCH_JUDGE=0 npm run bench           # 判定を呼ばず、キーワードだけで採点する
 npm run bench:agreement               # bench/gold/ の手で正解を付けた findings で、2 つの採点方式を確かめる
 ```
