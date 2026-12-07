@@ -8,6 +8,7 @@
  *   npm run bench                         # store variant (default)
  *   BENCH_VARIANT=forms npm run bench     # forms variant
  *   BENCH_RECORD=1 npm run bench          # append score to bench/scores.json
+ *   BENCH_WORKDIR=logs/bench/warm npm run bench  # reuse one working directory across runs
  */
 import { loadShoalEnv } from "../framework/load-env";
 loadShoalEnv({ quiet: process.env.NODE_ENV === "test" });
@@ -18,6 +19,7 @@ import { fileURLToPath } from "url";
 import { loadLabels, loadRunFindings, scoreFindings, formatBenchResult, recordBenchScore } from "./score";
 import { labelsPathForVariant, resolveBenchVariant } from "./variants";
 import { createLLMClient } from "../framework/llm-client";
+import { ENV_PRELOADED_VAR } from "../framework/load-env";
 import * as log from "../framework/log";
 
 const benchDir = path.dirname(fileURLToPath(import.meta.url));
@@ -49,6 +51,11 @@ export function resolveBenchModelLabel(): string {
  * clicks some seeded bugs need (a row Delete with no confirmation cannot be
  * observed if the Delete click never happens). Set `SHOAL_MODE` explicitly to
  * measure another mode.
+ *
+ * `SHOAL_ENV_PRELOADED=1` stops the run from reading .env again. This process
+ * already loaded it; a second load (with override) would restore the .env
+ * `BASE_URL` and tracker tokens this function replaces, and the run would
+ * explore the operator's real app and file real issues.
  */
 export function benchChildEnv(runId: string, baseUrl: string, env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   return {
@@ -63,15 +70,37 @@ export function benchChildEnv(runId: string, baseUrl: string, env: NodeJS.Proces
     ISSUE_TRACKERS: "",
     GITHUB_TOKEN: "",
     GITHUB_REPO: "",
+    [ENV_PRELOADED_VAR]: "1",
   };
 }
 
-function runShoal(runId: string, baseUrl: string): Promise<number> {
+/**
+ * The directory the run works in. shoal keeps state in its working directory
+ * (agents.json, coverage/, product-specs/, shoal.config.ts, personas), and a
+ * run that starts from an earlier run's agents and coverage scores
+ * differently: in practice a store run's personas were reused on the forms
+ * app, and "Returning visit" wording matched labels by keyword alone. So each
+ * bench run gets a fresh directory by default, and the score measures one
+ * run. Set `BENCH_WORKDIR` to reuse a directory and measure what carrying
+ * state over does.
+ */
+export function resolveBenchWorkdir(
+  variantId: string,
+  runId: string,
+  env: NodeJS.ProcessEnv = process.env,
+  cwd: string = process.cwd(),
+): string {
+  const override = env.BENCH_WORKDIR?.trim();
+  if (override) return path.resolve(cwd, override);
+  return path.join(cwd, "logs", "bench", `${variantId}_${runId}`);
+}
+
+function runShoal(runId: string, baseUrl: string, workdir: string): Promise<number> {
   const tsxBin = path.join(packageRoot, "node_modules", ".bin", "tsx");
   const bin = fs.existsSync(tsxBin) ? tsxBin : "tsx";
   return new Promise((resolve) => {
     const child = spawn(bin, [path.join(packageRoot, "run.ts")], {
-      cwd: process.cwd(),
+      cwd: workdir,
       stdio: "inherit",
       env: benchChildEnv(runId, baseUrl),
     });
@@ -88,14 +117,21 @@ async function main() {
   log.info(`[bench] ${variant.id} app → ${baseUrl}`);
 
   const runId = `run_${Date.now()}`;
+  const workdir = resolveBenchWorkdir(variant.id, runId);
+  fs.mkdirSync(workdir, { recursive: true });
+  log.info(
+    process.env.BENCH_WORKDIR?.trim()
+      ? `[bench] working directory: ${workdir} (BENCH_WORKDIR: state from earlier runs there is reused)`
+      : `[bench] working directory: ${workdir} (fresh: no agents, coverage or config from earlier runs)`,
+  );
   try {
-    await runShoal(runId, baseUrl);
+    await runShoal(runId, baseUrl, workdir);
   } finally {
     server.close();
   }
 
   const labels = loadLabels(labelsPathForVariant(variant));
-  const findings = loadRunFindings(runId);
+  const findings = loadRunFindings(runId, workdir);
   const result = scoreFindings(findings, labels);
 
   log.info(`\n${formatBenchResult(result, variant.id)}\n`);
@@ -103,7 +139,7 @@ async function main() {
   const outDir = path.join(process.cwd(), "logs");
   fs.mkdirSync(outDir, { recursive: true });
   const outPath = path.join(outDir, `bench_${variant.id}_${runId}.json`);
-  fs.writeFileSync(outPath, JSON.stringify({ runId, variant: variant.id, ...result }, null, 2), "utf-8");
+  fs.writeFileSync(outPath, JSON.stringify({ runId, variant: variant.id, workdir, ...result }, null, 2), "utf-8");
   log.info(`[bench] result saved: ${outPath}`);
 
   if (process.env.BENCH_RECORD === "1") {

@@ -359,7 +359,7 @@ shoal --dir apps/shoal
 shoal serve --env-file apps/shoal/.env
 ```
 
-`--dir` also changes where `test-accounts/`, `logs/`, `findings/`, and `shoal.config.ts` are resolved. `SHOAL_DIR` and `SHOAL_ENV_FILE` are the env-var equivalents.
+`--dir` also changes where `test-accounts/`, `logs/`, `findings/`, and `shoal.config.ts` are resolved. `SHOAL_DIR` and `SHOAL_ENV_FILE` are the env-var equivalents. A program that starts shoal with an environment it has already built can set `SHOAL_ENV_PRELOADED=1`, and shoal does not read `.env` at all; the bench does this for its runs.
 
 ## Configuration
 
@@ -539,11 +539,14 @@ Each label includes `lens`, `path`, and `category` metadata for per-area scoring
 
 The bench runs with `SHOAL_MODE=full` unless you set `SHOAL_MODE` yourself. The target is the seeded app the bench starts on localhost, and `safe` mode blocks clicks some seeded bugs need (a Delete with no confirmation cannot be seen if the Delete click is blocked).
 
+Each bench run works in a new directory of its own, `logs/bench/<variant>_<runId>/`. It starts with no agents, coverage, personas or `shoal.config.ts` from earlier runs or from your project, and its findings, report and screenshots stay in that directory. Set `BENCH_WORKDIR` to reuse one directory across runs and measure what carried-over state changes. The run does not read `.env` again (the bench sets `SHOAL_ENV_PRELOADED=1` for it), so a `BASE_URL` or tracker token in your `.env` cannot point it at your real app.
+
 ```bash
 npm run bench                         # store variant
 npm run bench:forms                   # forms variant
 SHOAL_BENCH_MIN=60 npm run bench      # exit non-zero below 60% detection (CI regression gate)
 BENCH_RECORD=1 npm run bench          # append model score to bench/scores.json
+BENCH_WORKDIR=logs/bench/warm npm run bench   # reuse one directory, so state carries over
 ```
 
 The scorer matches findings to labels and prints a detection report:

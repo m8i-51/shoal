@@ -2,10 +2,11 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
-import { loadShoalEnv, resolveEnvPath, stripEmptyAwsCredentials } from "../load-env";
+import { ENV_PRELOADED_VAR, isEnvPreloaded, loadShoalEnv, resolveEnvPath, stripEmptyAwsCredentials } from "../load-env";
 
 const ENV_KEYS = [
   "SHOAL_ENV_FILE",
+  "SHOAL_ENV_PRELOADED",
   "LLM_PROVIDER",
   "ANTHROPIC_API_KEY",
   "LLM_API_KEY",
@@ -129,5 +130,51 @@ describe("loadShoalEnv", () => {
     loadShoalEnv({ cwd, logger: (m) => lines.push(m) });
     expect(lines.some((l) => l.includes("no .env found"))).toBe(true);
     expect(lines.some((l) => l.includes("--dir") && l.includes("--env-file"))).toBe(true);
+  });
+});
+
+describe("SHOAL_ENV_PRELOADED", () => {
+  it("フラグがなければ .env の値が既存の環境変数を上書きする（子プロセスが親の設定を失う原因）", () => {
+    process.env.FOO = "from-parent";
+    const cwd = tempDir();
+    fs.writeFileSync(path.join(cwd, ".env"), "FOO=from-file\n");
+    const result = loadShoalEnv({ cwd, quiet: true });
+    expect(result.preloaded).toBe(false);
+    expect(process.env.FOO).toBe("from-file");
+  });
+
+  it("=1 なら .env を読まず、親が渡した値を保つ", () => {
+    process.env[ENV_PRELOADED_VAR] = "1";
+    process.env.FOO = "from-parent";
+    const cwd = tempDir();
+    fs.writeFileSync(path.join(cwd, ".env"), "FOO=from-file\nBAZ=from-file\n");
+    const result = loadShoalEnv({ cwd, quiet: true });
+    expect(result).toMatchObject({ preloaded: true, loaded: false, injected: 0 });
+    expect(process.env.FOO).toBe("from-parent");
+    expect(process.env.BAZ).toBeUndefined();
+  });
+
+  it("読まなかった理由をログに出し、「.env が無い」とは言わない", () => {
+    process.env[ENV_PRELOADED_VAR] = "1";
+    const cwd = tempDir();
+    const lines: string[] = [];
+    loadShoalEnv({ cwd, logger: (m) => lines.push(m) });
+    expect(lines.some((l) => l.includes(ENV_PRELOADED_VAR) && l.includes("not read again"))).toBe(true);
+    expect(lines.some((l) => l.includes("no .env found"))).toBe(false);
+  });
+
+  it("読まないときも空の AWS キーは取り除く", () => {
+    process.env[ENV_PRELOADED_VAR] = "1";
+    process.env.AWS_ACCESS_KEY_ID = "";
+    const result = loadShoalEnv({ cwd: tempDir(), quiet: true });
+    expect(result.strippedAwsKeys).toEqual(["AWS_ACCESS_KEY_ID"]);
+    expect(process.env.AWS_ACCESS_KEY_ID).toBeUndefined();
+  });
+
+  it("1 以外の値では有効にならない", () => {
+    expect(isEnvPreloaded({})).toBe(false);
+    expect(isEnvPreloaded({ SHOAL_ENV_PRELOADED: "0" })).toBe(false);
+    expect(isEnvPreloaded({ SHOAL_ENV_PRELOADED: "true" })).toBe(false);
+    expect(isEnvPreloaded({ SHOAL_ENV_PRELOADED: " 1 " })).toBe(true);
   });
 });

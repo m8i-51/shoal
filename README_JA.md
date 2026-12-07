@@ -332,7 +332,7 @@ shoal --dir apps/shoal
 shoal serve --env-file apps/shoal/.env
 ```
 
-`--dir` は `test-accounts/`・`logs/`・`findings/`・`shoal.config.ts` の解決先も切り替えます。環境変数は `SHOAL_DIR` / `SHOAL_ENV_FILE` です。
+`--dir` は `test-accounts/`・`logs/`・`findings/`・`shoal.config.ts` の解決先も切り替えます。環境変数は `SHOAL_DIR` / `SHOAL_ENV_FILE` です。環境変数を組み立て済みの状態で shoal を起動するプログラムは、`SHOAL_ENV_PRELOADED=1` を渡すと shoal に `.env` を読ませないようにできます（ベンチは自分の run にこれを渡しています）。
 
 ## 設定
 
@@ -512,11 +512,14 @@ workflow は毎週月曜 09:00 UTC に自動実行され、Actions タブから�
 
 ベンチは、`SHOAL_MODE` を自分で指定しない限り `SHOAL_MODE=full` で走る。対象はベンチが localhost で起動するバグ入りのアプリで、`safe` モードでは一部の仕込みバグに必要なクリックが止められるため（Delete のクリックが止められると、確認なしで消えることを観察できない）。
 
+ベンチの各回は、その回専用の新しいディレクトリ `logs/bench/<variant>_<runId>/` で動く。それまでの回や自分のプロジェクトのエージェント・カバレッジ・ペルソナ・`shoal.config.ts` は引き継がず、findings・レポート・スクリーンショットもそのディレクトリに残る。状態の持ち越しで何が変わるかを測りたいときは、`BENCH_WORKDIR` で同じディレクトリを使い回す。また、ベンチが起動する run は `.env` を読み直さない（ベンチが `SHOAL_ENV_PRELOADED=1` を渡す）。そのため、`.env` の `BASE_URL` やトラッカーのトークンで本物のアプリに向いてしまうことはない。
+
 ```bash
 npm run bench                         # store バリアント
 npm run bench:forms                   # forms バリアント
 SHOAL_BENCH_MIN=60 npm run bench      # 検出率 60% 未満で非ゼロ終了（CI の回帰ゲート）
 BENCH_RECORD=1 npm run bench          # モデル別スコアを bench/scores.json に追記
+BENCH_WORKDIR=logs/bench/warm npm run bench   # 同じディレクトリを使い回し、状態を持ち越す
 ```
 
 スコアラーが findings をラベルと突合し、検出レポートを出力する:
