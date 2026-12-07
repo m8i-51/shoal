@@ -46,9 +46,9 @@ export default async function ({ page, state, step, shot, api, sh, save, check }
     await shot("cli-run-triage-in-dashboard");
   });
 
-  // Known bug (SKILL.md Gotchas): a finished CLI run's detail page still shows LIVE + "Cancel run".
-  // Recorded, not asserted, so the journey stays useful until the fix lands; then assert both are 0.
-  await step("record the run detail header state", async () => {
+  // A finished CLI run has no logs/log_<runId>.txt, so /api/runs/<id>/log is 404.
+  // The detail page must still read it as finished: no LIVE badge, no Cancel, Diary enabled.
+  await step("the finished CLI run does not look live", async () => {
     await page.getByRole("button", { name: "Log", exact: true }).click();
     await page.waitForTimeout(1000);
     const state = {
@@ -58,5 +58,8 @@ export default async function ({ page, state, step, shot, api, sh, save, check }
     };
     save("detail-state.json", state);
     await shot("cli-run-log-tab");
+    check(state.cancelRunButtons === 0, `"Cancel run" shown on a finished CLI run: ${JSON.stringify(state)}`);
+    check(state.liveBadges === 0, `LIVE badge shown on a finished CLI run: ${JSON.stringify(state)}`);
+    check(!state.diaryDisabled, `Diary disabled on a finished CLI run: ${JSON.stringify(state)}`);
   });
 }

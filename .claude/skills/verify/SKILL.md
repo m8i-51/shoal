@@ -136,7 +136,7 @@ Proof standards:
 | `scripts/down.sh` | `down.sh [instance]` | Kills what `up.sh` started, deletes the workspace, keeps the evidence. |
 | `scripts/scripted-llm.mjs` | `node scripted-llm.mjs --port <n> --log <file>` | The offline LLM. `up.sh` starts it. Run it by hand only to debug a stage. |
 
-`SHOAL_VERIFY_ROOT` moves `verify-runs/`. It must not pass through a dot-directory (see Gotchas).
+`SHOAL_VERIFY_ROOT` moves `verify-runs/`.
 
 ## Real-model runs
 
@@ -147,11 +147,10 @@ To judge prompts or agent behavior, put a real provider in the workspace `.env` 
 ## Gotchas
 
 - **The dashboard rate limit is 120 API requests per minute per client.** It covers every `/api/*` call: page loads, 5 s polling, and `ctx.api`. Back-to-back journeys used to hit 429 halfway, which showed in the UI as `Could not save persona` and similar errors. `journey.mjs` now waits for the window to reset when fewer than 70 requests remain, and it prints a `note` line and counts `rateLimited` in `result.json` whenever a 429 occurs. Treat a failure that comes with 429s as a pacing problem before you call it an app bug.
-- **Dot-directory paths break the Report tab.** When `shoal serve`'s working directory path contains a dot-directory (for example `.verify/`), `GET /api/runs/<id>/report` returns 500. Express `sendFile` dotfile guard. The Report tab then never enables. This is a product bug, and `up.sh` refuses such roots. The SPA fallback uses the same call.
 - **The boundary pusher holds the only browser seat.** With `MAX_BROWSERS=1`, the browser agent is always `Ren` (`agent_boundary_pusher`), not one of the personas the persona designer hires. Raise the count in the Start dialog to see hired personas run.
 - **Screenshot directory names do not match the run id.** A run started from the dashboard writes screenshots under `logs/screenshots/run_<other timestamp>/`, because `run.ts` names that directory with its own `Date.now()`. Follow `finding.screenshotPath`. Do not build the path from the run id.
 - **Expected 404s on an empty workspace.** `/api/spec`, `/api/experience`, `/api/adoption`, and `/api/site-map` return 404 until a run creates the data. `console.jsonl` shows them with their URLs. They are not regressions.
 - **Sticky header in full-page shots.** After a scroll, a full-page screenshot shows the sticky header partway down the image. The capture causes this. It is not a layout bug.
 - **Hall import fetches the internet.** "Load" accepts only `raw.githubusercontent.com` and `gist.githubusercontent.com` URLs and fetches them through the server. No journey drives it, because it depends on outside content.
 - **Diary and persona creation are LLM calls.** They work offline against the scripted LLM, which returns canned text. With a real model, each costs money.
-- **A finished CLI run looks live in its detail page.** This is a product bug. Only a run started from the dashboard writes `logs/log_<runId>.txt`. For a CLI run, `/api/runs/<id>/log` returns 404, so the detail page shows `LIVE`, an empty streaming log, and a `Cancel run` button, and the Diary tab stays disabled, even though the run list says `Completed`. The `cli-run` journey records this state in `detail-state.json` and does not fail on it. Prove a CLI run with its terminal output (`sh-*.txt`) and its Triage and Report tabs. Once the bug is fixed, turn that record into an assertion.
+- **A CLI run has no streaming log.** Only a run started from the dashboard writes `logs/log_<runId>.txt`, so `/api/runs/<id>/log` returns 404 for a CLI run. The detail page treats that as finished, and the `cli-run` journey asserts it shows no `LIVE` badge and no `Cancel run`. Prove a CLI run with its terminal output (`sh-*.txt`) and its Triage and Report tabs.

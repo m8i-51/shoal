@@ -29,11 +29,11 @@ Steps:
 - **Run the pipeline.** Run `(cd "$WS" && node "$REPO/bin/shoal.js")`. It exits 0, and the output contains `All agents done.`, `issues created (local only): 1` or more, and `[report] <path>.html` (the file exists). The run id comes from the `[log] saved: …_run_<digits>.json` line.
 - **Check artifacts.** `$WS/findings/<runId>/` holds `triage_result.json` and at least one finding whose body quotes `A tiny store for testing`.
 - **Check the dashboard.** Open `$DASHBOARD_URL/runs/<runId>` and choose `Triage`. `Home page first line check` is listed.
-- **Record the detail state.** The journey saves `detail-state.json` (the `Cancel run` button, the `LIVE` badge, and the Diary disabled state) and a screenshot of the Log tab.
+- **Check the detail state.** On the Log tab there is no `LIVE` badge and no `Cancel run` button, and the Diary tab is enabled. The journey saves these counts in `detail-state.json` with a screenshot of the Log tab.
 
 ## Gotchas
 
-- A finished CLI run's detail page shows `LIVE`, an empty streaming log, and a `Cancel run` button, and its Diary tab stays disabled. This is a product bug: `/api/runs/<id>/log` returns 404 for CLI runs. The journey records this state and does not assert it.
+- `/api/runs/<id>/log` returns 404 for a CLI run, because only a dashboard run writes `logs/log_<runId>.txt`. The detail page reads that 404 as a finished run, so the 404 in `console.jsonl` is expected.
 - With no `.env` in the cwd, shoal prints `[env] no .env found … (0 variables injected)` and falls back to Anthropic with no key. That is the most common cause of a CLI failure. Check the cwd before anything else.
 - `shoal doctor` prints `!` warnings for the spend cap (the scripted model has no price) and for the tracker (none configured). Warnings do not fail it. Only `✗` lines set exit 1.
 - Never run `shoal` from the repo root or the user's own config directory. A real `.env` there means real spend and real issues filed.

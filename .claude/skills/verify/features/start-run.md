@@ -40,6 +40,6 @@ Steps:
 
 - With `Browser agents` set to 1, the boundary pusher `Ren` takes the seat. Active fixed personas raise the browser count: the run log says `bumping caps for fixed members`.
 - A finding from a first-run persona says `First line of page text: "Current screen."`, because first-run agents only get a screenshot. Only informed agents quote the page.
-- The Report tab is disabled until `HEAD /api/runs/<id>/report` succeeds. Under a dot-directory working path it never succeeds (a product bug, see SKILL.md Gotchas).
+- The Report tab is disabled until `HEAD /api/runs/<id>/report` succeeds.
 - The run row's button reads `Log →` while the run is live and `View →` afterwards. Match both.
 - The screenshots directory of a dashboard run does not use the run id. Use `finding.screenshotPath`.

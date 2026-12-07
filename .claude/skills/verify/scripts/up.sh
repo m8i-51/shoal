@@ -20,10 +20,6 @@ STATE="$DIR/state.env"
 die() { echo "up: $*" >&2; exit 1; }
 
 [[ "$INST" =~ ^[A-Za-z0-9_-]+$ ]] || die "instance name must be letters, digits, - or _ (got '$INST')"
-# shoal serve answers 500 for /api/runs/<id>/report when its working directory
-# path has a dot-directory in it (Express sendFile's dotfile guard), so the
-# Report tab never enables. Refuse such a root rather than verify against it.
-[[ "$DIR/" != */.* ]] || die "SHOAL_VERIFY_ROOT must not pass through a dot-directory ($DIR); see SKILL.md Gotchas"
 
 if [[ -f "$STATE" ]]; then
   # shellcheck disable=SC1090
