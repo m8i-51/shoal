@@ -98,6 +98,26 @@ function backoffMs(attempt: number): number {
   return base + jitter;
 }
 
+/**
+ * Extra `max_tokens` for models that think by default.
+ *
+ * Claude 5-generation models (Haiku 5.5, Sonnet 5 / 5.5, Opus 5 / 5.5, Fable,
+ * Mythos) run adaptive thinking when a request does not set `thinking`, and
+ * thinking tokens count toward `max_tokens`. shoal's call sites size
+ * `max_tokens` for the visible answer (1024 for a browser turn, 80 for a
+ * catalog pick), so on these models thinking alone could use up the cap and
+ * the turn would end with `stop_reason: "max_tokens"` before any text or tool
+ * call. The cap only bounds a response; it costs nothing when unused.
+ */
+export const THINKING_HEADROOM_TOKENS = 4096;
+
+const THINKS_BY_DEFAULT = /claude-(?:haiku|sonnet|opus|fable|mythos)-5(?:$|[-@:])/;
+
+export function withThinkingHeadroom(params: CreateMessageParams): CreateMessageParams {
+  if (!THINKS_BY_DEFAULT.test(params.model)) return params;
+  return { ...params, max_tokens: params.max_tokens + THINKING_HEADROOM_TOKENS };
+}
+
 export async function createMessageWithRetry(
   client: { createMessage: (params: CreateMessageParams) => Promise<Anthropic.Message> },
   params: CreateMessageParams,
@@ -105,8 +125,12 @@ export async function createMessageWithRetry(
 ): Promise<Anthropic.Message> {
   // SHOAL_LANG is applied here rather than at each prompt-building site: this
   // is the one function every Messages-API call in shoal goes through, so a
-  // new lane cannot forget it. No-op when SHOAL_LANG is unset.
-  const localized: CreateMessageParams = { ...params, system: withOutputLanguage(params.system) };
+  // new lane cannot forget it. No-op when SHOAL_LANG is unset. Thinking
+  // headroom is added here for the same reason.
+  const localized: CreateMessageParams = withThinkingHeadroom({
+    ...params,
+    system: withOutputLanguage(params.system),
+  });
 
   for (let i = 0; i < retries; i++) {
     // Checked before *every* attempt, not once per call: a backoff can last

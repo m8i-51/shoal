@@ -16,6 +16,7 @@ vi.mock("../llm-retry", async (importOriginal) => {
 import { runToolSession, completeText, captureStructuredTool } from "../tool-session";
 import { runClaudeCliSession } from "../claude-cli-runner";
 import { createMessageWithRetry } from "../llm-retry";
+import * as log from "../log";
 
 function textMsg(text: string): Anthropic.Message {
   return {
@@ -198,5 +199,62 @@ describe("completeText / captureStructuredTool", () => {
       },
     });
     expect(captured).toEqual({ scenarios: [] });
+  });
+});
+
+describe("runToolSession — max_tokens / refusal で終わったターン", () => {
+  beforeEach(() => {
+    vi.mocked(createMessageWithRetry).mockReset();
+  });
+
+  function stoppedMsg(stop_reason: string, extra: Record<string, unknown> = {}): Anthropic.Message {
+    return {
+      id: "m",
+      type: "message",
+      role: "assistant",
+      content: [{ type: "thinking", thinking: "", signature: "sig" }],
+      model: "m",
+      stop_reason,
+      stop_sequence: null,
+      usage: { input_tokens: 1, output_tokens: 1 },
+      ...extra,
+    } as unknown as Anthropic.Message;
+  }
+
+  async function runOnce(): Promise<string> {
+    const result = await completeText({
+      provider: "anthropic",
+      client: { createMessage: vi.fn() },
+      model: "claude-haiku-5-5",
+      system: "s",
+      userPrompt: "u",
+    });
+    return result;
+  }
+
+  it("max_tokens で止まったら警告を出す", async () => {
+    const warn = vi.spyOn(log, "warn").mockImplementation(() => {});
+    vi.mocked(createMessageWithRetry).mockResolvedValueOnce(stoppedMsg("max_tokens"));
+    expect(await runOnce()).toBe("");
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("max_tokens"));
+    warn.mockRestore();
+  });
+
+  it("refusal で止まったら分類つきで警告を出す", async () => {
+    const warn = vi.spyOn(log, "warn").mockImplementation(() => {});
+    vi.mocked(createMessageWithRetry).mockResolvedValueOnce(
+      stoppedMsg("refusal", { stop_details: { type: "refusal", category: "cyber", explanation: null } }),
+    );
+    expect(await runOnce()).toBe("");
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("category: cyber"));
+    warn.mockRestore();
+  });
+
+  it("end_turn では警告を出さない", async () => {
+    const warn = vi.spyOn(log, "warn").mockImplementation(() => {});
+    vi.mocked(createMessageWithRetry).mockResolvedValueOnce(textMsg("ok"));
+    expect(await runOnce()).toBe("ok");
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
   });
 });

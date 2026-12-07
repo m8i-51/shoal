@@ -1,5 +1,12 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { createMessageWithRetry, isRetryableLLMError, parseRetryAfterMs, MAX_RETRY_AFTER_MS } from "../llm-retry";
+import {
+  createMessageWithRetry,
+  isRetryableLLMError,
+  parseRetryAfterMs,
+  MAX_RETRY_AFTER_MS,
+  withThinkingHeadroom,
+  THINKING_HEADROOM_TOKENS,
+} from "../llm-retry";
 
 describe("isRetryableLLMError", () => {
   it.each([429, 500, 502, 503, 504, 529])("status %i はリトライ対象", (status) => {
@@ -122,5 +129,55 @@ describe("createMessageWithRetry + SHOAL_LANG", () => {
     const original = { ...params };
     await createMessageWithRetry({ createMessage }, original as never);
     expect(original.system).toBe("You are a QA agent.");
+  });
+});
+
+describe("withThinkingHeadroom", () => {
+  const base = { max_tokens: 1024, system: "s", tools: [], messages: [] };
+
+  it.each([
+    "claude-haiku-5-5",
+    "anthropic.claude-haiku-5-5",
+    "jp.anthropic.claude-haiku-5-5",
+    "claude-sonnet-5",
+    "claude-sonnet-5-5",
+    "claude-opus-5-5",
+    "claude-fable-5-2",
+    "claude-mythos-5-1",
+  ])("既定で思考するモデル %s には思考の余裕を足す", (model) => {
+    const out = withThinkingHeadroom({ ...base, model } as never);
+    expect(out.max_tokens).toBe(1024 + THINKING_HEADROOM_TOKENS);
+  });
+
+  it.each([
+    "claude-haiku-4-5-20251001",
+    "claude-haiku-4-5",
+    "claude-sonnet-4-5",
+    "claude-sonnet-4-6",
+    "claude-opus-4-8",
+    "anthropic.claude-haiku-4-5-20251001-v1:0",
+    "claude-3-5-haiku-20241022",
+    "gpt-4o-mini",
+    "llama-3.3-70b-versatile",
+  ])("既定で思考しないモデル %s の max_tokens は変えない", (model) => {
+    const input = { ...base, model };
+    expect(withThinkingHeadroom(input as never)).toBe(input);
+  });
+
+  it("createMessageWithRetry は思考の余裕を足した max_tokens を送り、呼び出し側の params は書き換えない", async () => {
+    const createMessage = vi.fn().mockResolvedValue({
+      id: "msg_1",
+      type: "message",
+      role: "assistant",
+      model: "claude-haiku-5-5",
+      content: [],
+      stop_reason: "end_turn",
+      stop_sequence: null,
+      usage: { input_tokens: 1, output_tokens: 1 },
+    });
+    const params = { ...base, model: "claude-haiku-5-5", max_tokens: 80 };
+    await createMessageWithRetry({ createMessage }, params as never);
+    expect(createMessage.mock.calls[0][0].max_tokens).toBe(80 + THINKING_HEADROOM_TOKENS);
+    expect(params.max_tokens).toBe(80);
   });
 });
