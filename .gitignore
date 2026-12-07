@@ -10,9 +10,11 @@ coverage/
 .vitest/
 .claude/*
 !.claude/settings.json
+!.claude/skills/
 .cursor/
 shoal.config.ts
 schedule.json
 test-accounts/
 cache/
 docs/superpowers/
+verify-runs/
