@@ -3,7 +3,7 @@ loadShoalEnv({ quiet: process.env.NODE_ENV === "test" });
 import express from "express";
 import { rateLimit } from "express-rate-limit";
 import { fileURLToPath } from "url";
-import { dirname, join, resolve } from "path";
+import { dirname, join, parse, resolve } from "path";
 import { existsSync, readFileSync, writeFileSync, readdirSync } from "fs";
 import { listRuns, getReportPath } from "./runs.js";
 import { buildTriageView } from "./triage-view.js";
@@ -486,7 +486,10 @@ app.get("/api/runs/:runId/report", (req, res) => {
     res.status(404).json({ error: "report not found" });
     return;
   }
-  res.sendFile(reportPath);
+  // send@1 checks every segment above an absolute path for dotfiles; a root
+  // limits the check to the file name, so ~/.shoal/logs/... still serves.
+  const { dir, base } = parse(reportPath);
+  res.sendFile(base, { root: dir });
 });
 
 // ----------------------------------------------------------------
@@ -671,7 +674,7 @@ const distPath = join(__dirname, "..", "web", "dist");
 if (existsSync(distPath)) {
   app.use(express.static(distPath));
   app.get("/{*splat}", (_req, res) => {
-    res.sendFile(join(distPath, "index.html"));
+    res.sendFile("index.html", { root: distPath });
   });
 } else {
   app.get("/{*splat}", (_req, res) => {

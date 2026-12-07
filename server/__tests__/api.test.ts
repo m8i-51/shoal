@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import request from "supertest";
+import { tmpdir } from "os";
 
 // ---- モック ----
 vi.mock("fs");
@@ -684,6 +685,26 @@ describe("GET /api/runs/:runId/report", () => {
     vi.mocked(getReportPath).mockReturnValue(null);
     const res = await request(app).get("/api/runs/run_123/report");
     expect(res.status).toBe(404);
+  });
+
+  it("作業ディレクトリのパスにドットディレクトリがあっても report を返す", async () => {
+    const realFs = await vi.importActual<typeof import("fs")>("fs");
+    const base = realFs.mkdtempSync(`${tmpdir()}/shoal-report-`);
+    try {
+      const logsDir = `${base}/.shoal/logs`;
+      realFs.mkdirSync(logsDir, { recursive: true });
+      const reportPath = `${logsDir}/report_run_123.html`;
+      realFs.writeFileSync(reportPath, "<html><body>report run_123</body></html>");
+      vi.mocked(getReportPath).mockReturnValue(reportPath);
+
+      const res = await request(app).get("/api/runs/run_123/report");
+
+      expect(res.status).toBe(200);
+      expect(res.headers["content-type"]).toMatch(/text\/html/);
+      expect(res.text).toBe("<html><body>report run_123</body></html>");
+    } finally {
+      realFs.rmSync(base, { recursive: true, force: true });
+    }
   });
 });
 
