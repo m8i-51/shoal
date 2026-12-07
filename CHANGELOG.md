@@ -15,9 +15,11 @@ to `0.1.20` or earlier, so those releases are not separately documented here.
 ### Changed
 
 - **The default model is Claude Haiku 5.5.** Anthropic uses `claude-haiku-5-5`. Bedrock uses `anthropic.claude-haiku-5-5` on Claude in Amazon Bedrock (`AnthropicBedrockMantle`, API version `2026-10-21`). `LLM_MODEL` still overrides either default. Dated InvokeModel ids are a different API and are not what the Bedrock client calls. `@anthropic-ai/bedrock-sdk` 1.1.2 requires `@anthropic-ai/sdk` 1.x, so that dependency moves from 0.128.0 to 1.8.0 and the direct Anthropic client sends `2026-10-21` as well.
+- **Models that think by default get room to think.** Claude 5-generation models (Haiku 5.5 included) think unless a request turns it off, and thinking counts toward `max_tokens`. Every Messages call to one of them now gets 4096 more `max_tokens` than the call site asks for, so thinking cannot use up a cap sized for the answer. A turn that still ends on `max_tokens`, or on a `refusal`, is logged as a warning instead of ending silently.
 
 ### Breaking
 
+- **Bedrock no longer reaches Claude models older than 4.7.** The Bedrock client is `AnthropicBedrockMantle` with API version `2026-10-21`, which Bedrock accepts only for Claude 4.7 and later. An `LLM_MODEL` of Claude Haiku 4.5, Sonnet 4.5 / 4.6 or Opus 4.6 on Bedrock, or any dated InvokeModel id (`…-v1:0`), fails. Use `anthropic.claude-haiku-5-5` (the default) or another 4.7-or-later model.
 - **The threshold agent lane is gone.** There is no `agentType: "threshold"`, no Swarm `TH` badge, and no `MAX_THRESHOLDS` or `SHOAL_THRESHOLD_ITERATIONS`. The dashboard start API and the MCP `start_run` tool no longer accept `maxThresholds`. A client that still sends `maxThresholds` is ignored — the value is not forwarded. Boundary probing is a browser persona: when an input suggests a limit, they try that limit once, and also empty and one huge number. Product Discovery still records `thresholdCandidates` (a cached spec still loads). Only `area` hints where that person looks first. `signal` and `howToProbe` are not instructions. Findings are that person's `post_feedback`, the same path as other browser personas. Triage severity and Product Edge are unchanged.
 
 ## [0.2.3] — 2026-09-07

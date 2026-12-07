@@ -5,6 +5,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import type { CreateMessageParams, MessageParam, Tool } from "./llm-client";
 import { createMessageWithRetry } from "./llm-retry";
 import { runClaudeCliSession } from "./claude-cli-runner";
+import * as log from "./log";
 import type { ToolSessionParams, ToolSessionResult, SessionTool } from "./tool-types";
 
 export type { ToolSessionParams, ToolSessionResult, SessionTool, UserPrompt, ToolResultContent } from "./tool-types";
@@ -22,6 +23,22 @@ function extractText(content: Anthropic.ContentBlock[]): string {
     .filter((b): b is Anthropic.TextBlock => b.type === "text")
     .map((b) => b.text)
     .join("\n");
+}
+
+/**
+ * A turn that ends on `max_tokens` or `refusal` usually has no tool call, so
+ * the loop below stops as if the agent were done. Say so in the log instead
+ * of ending silently. `refusal` comes from the safety classifiers on newer
+ * Claude models; `stop_details` names the category when there is one.
+ */
+function warnOnAbnormalStop(response: Anthropic.Message, model: string): void {
+  if (response.stop_reason === "max_tokens") {
+    log.warn(`[llm] ${model} stopped at max_tokens; the turn may be cut short`);
+  } else if (response.stop_reason === "refusal") {
+    const details = (response as { stop_details?: { category?: string | null } | null }).stop_details;
+    const category = details?.category ? ` (category: ${details.category})` : "";
+    log.warn(`[llm] ${model} declined the request${category}`);
+  }
 }
 
 async function runMessagesSession(params: ToolSessionParams): Promise<ToolSessionResult> {
@@ -47,6 +64,8 @@ async function runMessagesSession(params: ToolSessionParams): Promise<ToolSessio
       tools,
       messages,
     } as CreateMessageParams);
+
+    warnOnAbnormalStop(response, params.model);
 
     const assistantContent = response.content;
     messages.push({ role: "assistant", content: assistantContent });
