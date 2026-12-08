@@ -12,6 +12,8 @@ to `0.1.20` or earlier, so those releases are not separately documented here.
 
 ## [Unreleased]
 
+## [0.3.0] — 2026-12-08
+
 ### Added
 
 - **The bench is scored by an LLM judge.** The keyword scorer counted a seeded bug as detected when any one of its keywords appeared anywhere in a finding: "admin" in an unrelated finding matched the missing-auth bug, "this time it was not silently emptied" matched the silent-save bug, and a finding in Japanese matched nothing. `bench/judge.ts` asks a model once per run which seeded bug, if any, each finding actually reports, and counts it only when the finding describes the defect itself. The judge is the provider's default model, not `LLM_MODEL`, so comparing models does not change who grades them (`BENCH_JUDGE_MODEL` overrides it, `BENCH_JUDGE=0` skips it). The keyword score is printed alongside and counts instead when the judge cannot answer. Recorded scores carry a `scorer` field, and the published table has a Scorer column.
@@ -37,6 +39,9 @@ to `0.1.20` or earlier, so those releases are not separately documented here.
 - **`run_a11y_audit` failed on pages with a strict Content Security Policy.** axe-core was injected with `addScriptTag`, which a CSP that forbids inline scripts blocks (Express's own 404 page sends `default-src 'none'`). It is now evaluated in the page, which a CSP does not block.
 - **Claude Haiku 4.5 was priced at Haiku 3.5's rate.** The cost table had $0.80 / $4 per million input / output tokens for `claude-haiku-4-5` and `anthropic.claude-haiku-4-5-20251001-v1:0`. Anthropic's list price is $1 / $5, and so is Bedrock's global-endpoint price, so `SHOAL_MAX_USD` undercounted Haiku 4.5 runs by about 20%. Both are now $1 / $5. Claude Haiku 3.5 stays at $0.80 / $4.
 - **The README's Ollama and LM Studio setup sent requests to Anthropic.** Both READMEs told you to set only `LLM_BASE_URL` and `LLM_MODEL`. Without `LLM_PROVIDER`, shoal uses Anthropic and ignores `LLM_BASE_URL`. The run then called Anthropic, with your `ANTHROPIC_API_KEY` if you had one, instead of your local server. The tables now say `LLM_PROVIDER=ollama` or `LLM_PROVIDER=lm-studio`. `LLM_BASE_URL` is needed only when the server is not on its default port. LM Studio has no default model, so it also needs `LLM_MODEL`. `shoal init` and `.env.example` already set `LLM_PROVIDER` and did not change.
+
+- **Path coverage closed off sibling branches.** A screen counted as explored after two turns on it, so a chain 1→2→3→4→5→6 closed off the sibling branch 1→2→3→4→5→7. shoal now keeps a screen-control-destination graph across runs and points free-exploration agents at the nearest unfinished branch.
+- **Run reports failed under dot-directory working directories.** Serving a report or the SPA index below a directory like `~/.shoal` or `~/.nvm` returned 500: `res.sendFile` without a root ran the dotfile check on every path segment. The parent directory is now passed as root, so the check only covers the file name.
 
 ### Breaking
 
@@ -658,7 +663,8 @@ to `0.1.20` or earlier, so those releases are not separately documented here.
 
 - Documentation for the dashboard's built-in weekly scheduler.
 
-[Unreleased]: https://github.com/m8i-51/shoal/compare/v0.2.3...HEAD
+[Unreleased]: https://github.com/m8i-51/shoal/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/m8i-51/shoal/compare/v0.2.3...v0.3.0
 [0.2.3]: https://github.com/m8i-51/shoal/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/m8i-51/shoal/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/m8i-51/shoal/compare/v0.2.0...v0.2.1
