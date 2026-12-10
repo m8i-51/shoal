@@ -50,34 +50,52 @@ export interface ClaudeCliRunnerOptions {
   queryFn?: QueryFn;
 }
 
-function jsonSchemaToZodShape(schema: Record<string, unknown>): Record<string, z.ZodTypeAny> {
-  const properties = (schema.properties ?? {}) as Record<string, { type?: string; description?: string }>;
+function jsonSchemaNodeToZod(schema: Record<string, unknown> | undefined): z.ZodTypeAny {
+  if (!schema) return z.unknown();
+  const description = typeof schema.description === "string" ? schema.description : undefined;
+  const withDescription = (field: z.ZodTypeAny) => (description ? field.describe(description) : field);
+
+  if (schema.type === "string" && Array.isArray(schema.enum)) {
+    const values = schema.enum.filter((value): value is string => typeof value === "string");
+    if (values.length > 0) return withDescription(z.enum(values as [string, ...string[]]));
+  }
+
+  switch (schema.type) {
+    case "string":
+      return withDescription(z.string());
+    case "number":
+    case "integer":
+      return withDescription(z.number());
+    case "boolean":
+      return withDescription(z.boolean());
+    case "array": {
+      const items = schema.items;
+      const itemSchema =
+        items && typeof items === "object" && !Array.isArray(items)
+          ? jsonSchemaNodeToZod(items as Record<string, unknown>)
+          : z.unknown();
+      return withDescription(z.array(itemSchema));
+    }
+    case "object":
+      // z.record(z.unknown()) makes tools/list throw, and the CLI then drops every
+      // tool on that server — including the ones the model needs to open a page.
+      return withDescription(z.object(jsonSchemaToZodShape(schema)));
+    default:
+      return withDescription(z.unknown());
+  }
+}
+
+export function jsonSchemaToZodShape(schema: Record<string, unknown>): Record<string, z.ZodTypeAny> {
+  const properties = (schema.properties ?? {}) as Record<string, Record<string, unknown>>;
   const required = new Set(Array.isArray(schema.required) ? (schema.required as string[]) : []);
   const shape: Record<string, z.ZodTypeAny> = {};
 
   for (const [key, prop] of Object.entries(properties)) {
-    let field: z.ZodTypeAny;
-    switch (prop?.type) {
-      case "string":
-        field = z.string();
-        break;
-      case "number":
-      case "integer":
-        field = z.number();
-        break;
-      case "boolean":
-        field = z.boolean();
-        break;
-      case "array":
-        field = z.array(z.unknown());
-        break;
-      case "object":
-        field = z.record(z.string(), z.unknown());
-        break;
-      default:
-        field = z.unknown();
+    if (!prop || typeof prop !== "object") {
+      shape[key] = z.unknown();
+      continue;
     }
-    if (prop?.description) field = field.describe(prop.description);
+    let field = jsonSchemaNodeToZod(prop);
     if (!required.has(key)) field = field.optional();
     shape[key] = field;
   }
@@ -201,6 +219,9 @@ export async function runClaudeCliSession(opts: ClaudeCliRunnerOptions): Promise
     name: SHOAL_MCP_SERVER,
     version: "1.0.0",
     tools: mcpTools,
+    // Tool search defers MCP tools out of the turn-1 prompt. Built-ins are
+    // disabled below, so a deferred shoal tool can never be discovered.
+    alwaysLoad: true,
   });
 
   const allowedTools = opts.tools.map((t) => fqToolName(t.name));
@@ -228,6 +249,12 @@ export async function runClaudeCliSession(opts: ClaudeCliRunnerOptions): Promise
           mcpServers: { [SHOAL_MCP_SERVER]: server },
           allowedTools,
           permissionMode: "dontAsk",
+          // The subprocess cwd is the app under test. Without isolation it
+          // loads that repo's CLAUDE.md and the operator's MCP servers, and
+          // the model never sees shoal's tools.
+          settingSources: [],
+          strictMcpConfig: true,
+          settings: { disableClaudeAiConnectors: true },
           maxTurns: opts.maxIterations,
           abortController: abort,
           env: {

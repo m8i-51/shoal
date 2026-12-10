@@ -1,5 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fqToolName, bareToolName, runClaudeCliSession, SHOAL_MCP_SERVER } from "../claude-cli-runner";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { createSdkMcpServer, tool } from "@anthropic-ai/claude-agent-sdk";
+import { fqToolName, bareToolName, jsonSchemaToZodShape, runClaudeCliSession, SHOAL_MCP_SERVER } from "../claude-cli-runner";
 import { ToolSessionNoOpError } from "../tool-types";
 
 type RegisteredTool = {
@@ -100,6 +103,9 @@ describe("runClaudeCliSession", () => {
         permissionMode: string;
         allowedTools: string[];
         mcpServers: Record<string, unknown>;
+        settingSources: unknown;
+        strictMcpConfig: boolean;
+        settings: { disableClaudeAiConnectors: boolean };
       };
     };
     expect(call.options.tools).toEqual([]);
@@ -110,6 +116,9 @@ describe("runClaudeCliSession", () => {
     expect(call.options.allowedTools).toContain("mcp__shoal__ping");
     expect(call.options.allowedTools).toContain("mcp__shoal__*");
     expect(call.options.mcpServers).toHaveProperty("shoal");
+    expect(call.options.settingSources).toEqual([]);
+    expect(call.options.strictMcpConfig).toBe(true);
+    expect(call.options.settings).toEqual({ disableClaudeAiConnectors: true });
   });
 
   it("retries once when a tool session makes no calls, then fails loud", async () => {
@@ -216,5 +225,62 @@ describe("runClaudeCliSession", () => {
     });
     expect(result.text).toBe("");
     expect(result.toolCaptures).toEqual({});
+  });
+});
+
+describe("jsonSchemaToZodShape", () => {
+  it("lists a tool whose schema contains a nested object", async () => {
+    const shape = jsonSchemaToZodShape({
+      type: "object",
+      properties: {
+        path: { type: "string" },
+        productEdge: {
+          type: "object",
+          description: "deliberate edges",
+          properties: {
+            sharpEdges: { type: "array", items: { type: "string" } },
+            tradeoffs: { type: "array", items: { type: "string" } },
+          },
+        },
+        confidence: { type: "string", enum: ["high", "medium", "low"] },
+        thresholdCandidates: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              id: { type: "string" },
+              priority: { type: "integer" },
+            },
+            required: ["id", "priority"],
+          },
+        },
+      },
+      required: ["path"],
+    });
+    const server = createSdkMcpServer({
+      name: "shoal",
+      tools: [
+        tool("navigate_and_read", "open a page", shape, async () => ({
+          content: [{ type: "text" as const, text: "ok" }],
+        })),
+      ],
+    });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await server.instance.connect(serverTransport);
+    const client = new Client({ name: "probe", version: "0.0.0" });
+    await client.connect(clientTransport);
+    const listed = await client.listTools();
+    await client.close();
+    expect(listed.tools.map((entry) => entry.name)).toEqual(["navigate_and_read"]);
+    expect(listed.tools[0]?.inputSchema).toMatchObject({
+      properties: {
+        productEdge: {
+          type: "object",
+          properties: {
+            sharpEdges: { type: "array" },
+          },
+        },
+      },
+    });
   });
 });
