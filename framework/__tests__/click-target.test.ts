@@ -3,13 +3,30 @@ import type { Page } from "playwright";
 import {
   clickNameCandidates,
   extractAriaRef,
-  bestAriaRefFromSnapshot,
+  bestSnapshotMatches,
   resolveClickLocator,
   resolveClickTarget,
   parseSnapshotClickables,
   clickDescribedElement,
   clickToolHasTarget,
 } from "../click-target";
+
+/** Redmine's roadmap: the sidebar anchor and the heading link share the name "Sprint 13". */
+const ROADMAP_SNAPSHOT = [
+  "- generic [ref=e1]:",
+  "  - navigation [ref=e3]:",
+  '    - link "Projects" [ref=e5]:',
+  "      - /url: /projects",
+  "  - generic [ref=e8]:",
+  '    - link "Sprint 13" [ref=e92] [cursor=pointer]:',
+  '      - /url: "#version-2"',
+  "    - generic [ref=e100]:",
+  '      - heading "Sprint 13" [level=3] [ref=e163]:',
+  '        - link "Sprint 13" [ref=e164] [cursor=pointer]:',
+  "          - /url: /versions/2",
+  '      - link "Say \\"hi\\"" [ref=e170]:',
+  "        - /url: /hi",
+].join("\n");
 
 describe("clickNameCandidates", () => {
   it("長い説明から accessible name になりそうな短い候補を先に出す", () => {
@@ -42,7 +59,7 @@ describe("extractAriaRef", () => {
   });
 });
 
-describe("bestAriaRefFromSnapshot", () => {
+describe("bestSnapshotMatches", () => {
   const snapshot = `
 - heading "Tutorial" [ref=e1]
 - generic [ref=e10]:
@@ -51,11 +68,15 @@ describe("bestAriaRefFromSnapshot", () => {
 `;
 
   it("説明文に含まれる短い accessible name の ref を返す", () => {
-    expect(bestAriaRefFromSnapshot(snapshot, "Close button (×) on the tutorial overlay")).toBe("e2");
+    expect(bestSnapshotMatches(snapshot, "Close button (×) on the tutorial overlay").map((n) => n.ref)).toEqual(["e2"]);
   });
 
-  it("一致が無ければ undefined", () => {
-    expect(bestAriaRefFromSnapshot(snapshot, "Download invoice")).toBeUndefined();
+  it("一致が無ければ空", () => {
+    expect(bestSnapshotMatches(snapshot, "Download invoice")).toEqual([]);
+  });
+
+  it("同点の候補はすべて返す", () => {
+    expect(bestSnapshotMatches(ROADMAP_SNAPSHOT, "Sprint 13 title link").map((n) => n.ref)).toEqual(["e92", "e164"]);
   });
 });
 
@@ -149,22 +170,6 @@ describe("resolveClickLocator", () => {
   });
 });
 
-/** Redmine's roadmap: the sidebar anchor and the heading link share the name "Sprint 13". */
-const ROADMAP_SNAPSHOT = [
-  "- generic [ref=e1]:",
-  "  - navigation [ref=e3]:",
-  '    - link "Projects" [ref=e5]:',
-  "      - /url: /projects",
-  "  - generic [ref=e8]:",
-  '    - link "Sprint 13" [ref=e92] [cursor=pointer]:',
-  '      - /url: "#version-2"',
-  "    - generic [ref=e100]:",
-  '      - heading "Sprint 13" [level=3] [ref=e163]:',
-  '        - link "Sprint 13" [ref=e164] [cursor=pointer]:',
-  "          - /url: /versions/2",
-  '      - link "Say \\"hi\\"" [ref=e170]:',
-  "        - /url: /hi",
-].join("\n");
 
 describe("parseSnapshotClickables", () => {
   it("ref・名前・url・祖先のランドマークを読む", () => {
@@ -273,6 +278,12 @@ describe("clickDescribedElement", () => {
 });
 
 describe("clickDescribedElement when the name is ambiguous", () => {
+  it("名前と一致しない言い回しでも、同点の候補があれば押さない", async () => {
+    const { page, byRef } = namedPage({}, ROADMAP_SNAPSHOT);
+    await expect(clickDescribedElement(page, { description: "Sprint 13 title link" })).rejects.toThrow(/nothing was clicked/);
+    for (const loc of byRef.values()) expect(loc.click).not.toHaveBeenCalled();
+  });
+
   it("何も押さず、ref 付きの候補をエラーで返す", async () => {
     const { page, byRef } = namedPage({ "link:Sprint 13": 2, "link:Sprint 13:exact": 2 }, ROADMAP_SNAPSHOT);
     await expect(clickDescribedElement(page, { description: "Sprint 13" })).rejects.toThrow(
