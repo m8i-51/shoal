@@ -154,6 +154,7 @@ export async function runToolSession(params: ToolSessionParams): Promise<ToolSes
       maxTokens: params.maxTokens,
       onAfterTools: params.onAfterTools,
       shouldStop: params.shouldStop,
+      continueWith: params.continueWith,
     });
   }
   return runMessagesSession(params);

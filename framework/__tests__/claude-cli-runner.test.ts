@@ -210,6 +210,69 @@ describe("runClaudeCliSession", () => {
     })).rejects.toThrow("Reached maximum number of turns (1)");
   });
 
+  describe("continueWith", () => {
+    type StreamParams = Parameters<typeof invokeRegistered>[0] & {
+      prompt: string | AsyncIterable<{ message: { content: unknown } }>;
+      options?: { abortController?: AbortController };
+    };
+
+    function scriptedSession(toolCallsPerTurn: number[], received: unknown[]) {
+      return vi.fn(async function* (params: StreamParams) {
+        if (typeof params.prompt === "string") throw new Error("expected streamed user turns");
+        let turn = 0;
+        for await (const message of params.prompt) {
+          received.push(message.message.content);
+          for (let call = 0; call < (toolCallsPerTurn[turn] ?? 0); call++) {
+            await invokeRegistered(params, "ping", { x: `t${turn}c${call}` });
+            await Promise.resolve();
+            if (params.options?.abortController?.signal.aborted) throw new Error("aborted");
+          }
+          turn++;
+          yield successResult(`turn ${turn}`);
+        }
+      });
+    }
+
+    function run(queryFn: ReturnType<typeof scriptedSession>, maxIterations: number, continueWith: (remaining: number) => string | null) {
+      return runClaudeCliSession({
+        model: "m",
+        system: "s",
+        userPrompt: "start",
+        tools: [pingTool],
+        maxIterations,
+        continueWith,
+        queryFn: queryFn as never,
+      });
+    }
+
+    it("sends the continuation in the same session until the action budget is used", async () => {
+      const received: unknown[] = [];
+      const queryFn = scriptedSession([1, 1, 5], received);
+      const result = await run(queryFn, 4, (remaining) => `go on (${remaining})`);
+      expect(received).toEqual(["start", "go on (3)", "go on (2)"]);
+      expect(result.iterations).toBe(4);
+      expect(queryFn).toHaveBeenCalledTimes(1);
+    });
+
+    it("ends when a turn after a continuation uses no tools", async () => {
+      const received: unknown[] = [];
+      const queryFn = scriptedSession([2, 0, 3], received);
+      const result = await run(queryFn, 10, (remaining) => `go on (${remaining})`);
+      expect(received).toEqual(["start", "go on (8)"]);
+      expect(result.iterations).toBe(2);
+      expect(result.text).toBe("turn 2");
+    });
+
+    it("ends when continueWith returns null", async () => {
+      const received: unknown[] = [];
+      const queryFn = scriptedSession([2, 3], received);
+      const result = await run(queryFn, 10, () => null);
+      expect(received).toEqual(["start"]);
+      expect(result.iterations).toBe(2);
+      expect(result.text).toBe("turn 1");
+    });
+  });
+
   it("does not retry a real CLI error", async () => {
     // eslint-disable-next-line require-yield -- throws before any yield, on purpose
     const queryFn = vi.fn(async function* () {
