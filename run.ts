@@ -92,6 +92,7 @@ import {
 } from "./framework/agent-tools";
 import {
   RUN_TIMINGS,
+  browserReadLimits,
   browserIterations,
   explorerConcurrency,
   resolveViewport,
@@ -213,7 +214,7 @@ async function takeScreenshot(page: Page, label: string): Promise<{ base64: stri
  */
 function browserToolBaseContext(): Pick<
   BrowserToolContext,
-  "baseUrl" | "mode" | "traceEnabled" | "runId" | "timings" | "takeScreenshot" | "executeAppTool" | "trackers"
+  "baseUrl" | "mode" | "traceEnabled" | "runId" | "timings" | "readLimits" | "takeScreenshot" | "executeAppTool" | "trackers"
 > {
   return {
     baseUrl: BASE_URL,
@@ -221,6 +222,7 @@ function browserToolBaseContext(): Pick<
     traceEnabled: TRACE_ENABLED,
     runId: runLog.runId,
     timings: RUN_TIMINGS,
+    readLimits: browserReadLimits(),
     takeScreenshot,
     executeAppTool: (toolName, input, agentId) => targetConfig.execute(toolName, input, agentId),
     trackers,

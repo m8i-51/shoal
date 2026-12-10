@@ -187,6 +187,13 @@ describe("readAccessibilityTree", () => {
     const result = await readAccessibilityTree(page, 10);
     expect(result).toBe("a".repeat(10) + "\n...(省略)");
   });
+
+  it("指定した深さでスナップショットを取る", async () => {
+    const { page } = makeFakePage();
+    vi.mocked(page.ariaSnapshot).mockResolvedValue("tree");
+    await readAccessibilityTree(page, 3000, 12);
+    expect(page.ariaSnapshot).toHaveBeenLastCalledWith({ mode: "ai", depth: 12 });
+  });
 });
 
 describe("buildObservationWarning", () => {

@@ -23,6 +23,7 @@ import {
   readSubmitControl,
 } from "./form-validation";
 import { selectDescribedOption } from "./select-target";
+import { fieldCandidates, fieldTargetHasTarget, fieldTargetHint } from "./field-target";
 import { hashContent } from "./page-cache";
 import { runA11yAudit, formatAuditForAgent } from "./a11y-audit";
 import { saveFindingTraceChunk, traceAgentZipPath } from "./trace-chunk";
@@ -44,7 +45,7 @@ import type { Scenario, ScenarioOutcome } from "./scenario-designer";
 import type { ClosedIssue } from "./trackers/types";
 import type { Finding, RegressionCheck } from "./types";
 import type { PersonaInformation } from "./persona-contract";
-import type { RunTimings } from "./run-config";
+import type { ReadLimits, RunTimings } from "./run-config";
 import { neutralizeMentions } from "./mentions";
 import { ISSUE_CATEGORIES, isIssueCategory } from "./issue-category";
 import * as log from "./log";
@@ -114,6 +115,7 @@ export interface BrowserToolContext {
   traceEnabled: boolean;
   runId: string;
   timings: RunTimings;
+  readLimits: ReadLimits;
   takeScreenshot: (page: Page, label: string) => Promise<Screenshot>;
   /** Target-config API tool executor, used for any tool this switch does not own. */
   executeAppTool: (toolName: string, input: Record<string, unknown>, agentId: string) => Promise<unknown>;
@@ -132,7 +134,7 @@ export async function executeBrowserTool(
   input: Record<string, unknown>,
   ctx: BrowserToolContext,
 ): Promise<BrowserToolResult> {
-  const { page, agentId, agentLog, observation, timings } = ctx;
+  const { page, agentId, agentLog, observation, timings, readLimits } = ctx;
   const startedAt = Date.now();
   let resultText: string;
   let screenshot: Screenshot | null = null;
@@ -225,18 +227,17 @@ export async function executeBrowserTool(
         break;
       }
       case "fill": {
-        const { label, value } = input as { label: string; value: string };
+        const { label, ref, value } = input as { label?: string; ref?: string; value: string };
+        const target = { label, ref };
+        if (!fieldTargetHasTarget(target)) {
+          resultText = "fill: missing label or ref";
+          break;
+        }
+        const hint = fieldTargetHint(target);
         await saveSnapshotBeforeAction(page, observation);
-        const byContainer = page
-          .locator("div")
-          .filter({ has: page.locator("label", { hasText: label }) })
-          .locator("input, textarea")
-          .first();
-        const byPlaceholder = page.getByPlaceholder(label, { exact: false });
-        const byAriaLabel = page.getByLabel(label, { exact: false });
         let filled = false;
-        let passwordField = isPasswordLabel(label);
-        for (const el of [byContainer, byPlaceholder, byAriaLabel]) {
+        let passwordField = isPasswordLabel(label ?? "");
+        for (const el of fieldCandidates(page, target, "text")) {
           try {
             await el.fill(value, { timeout: 5000 });
             filled = true;
@@ -245,21 +246,27 @@ export async function executeBrowserTool(
             break;
           } catch { /* try next */ }
         }
-        if (!filled) throw new Error(`No input field matching: ${label}`);
+        if (!filled) throw new Error(`No input field matching: ${hint}`);
         if (passwordField) registerSecret(value);
         await page.waitForTimeout(timings.afterInputMs);
-        screenshot = await ctx.takeScreenshot(page, `fill_${label.slice(0, 20)}`);
-        resultText = redactFillResultText(label, value, passwordField);
+        screenshot = await ctx.takeScreenshot(page, `fill_${hint.slice(0, 20)}`);
+        resultText = redactFillResultText(hint, value, passwordField);
         if (passwordField) input.value = REDACTED_SECRET;
         break;
       }
       case "select": {
-        const { label, value } = input as { label: string; value: string };
+        const { label, ref, value } = input as { label?: string; ref?: string; value: string };
+        const target = { label, ref };
+        if (!fieldTargetHasTarget(target)) {
+          resultText = "select: missing label or ref";
+          break;
+        }
+        const hint = fieldTargetHint(target);
         await saveSnapshotBeforeAction(page, observation);
-        await selectDescribedOption(page, { label, value });
+        await selectDescribedOption(page, { ...target, value });
         await page.waitForTimeout(timings.afterInputMs);
-        screenshot = await ctx.takeScreenshot(page, `select_${label.slice(0, 20)}`);
-        resultText = `Selected "${value}" in "${label}"`;
+        screenshot = await ctx.takeScreenshot(page, `select_${hint.slice(0, 20)}`);
+        resultText = `Selected "${value}" in "${hint}"`;
         break;
       }
       case "diff_since_last_action": {
@@ -267,11 +274,11 @@ export async function executeBrowserTool(
         break;
       }
       case "read_page_text": {
-        resultText = wrapUntrusted("page text", await readPageText(page));
+        resultText = wrapUntrusted("page text", await readPageText(page, readLimits.pageTextChars));
         break;
       }
       case "read_accessibility_tree": {
-        resultText = wrapUntrusted("accessibility tree", await readAccessibilityTree(page));
+        resultText = wrapUntrusted("accessibility tree", await readAccessibilityTree(page, readLimits.treeChars, readLimits.treeDepth));
         break;
       }
       case "read_console_logs": {

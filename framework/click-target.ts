@@ -79,32 +79,6 @@ function scoreAccessibleName(name: string, description: string, candidates: stri
   return 0;
 }
 
-/** アクセシビリティツリーから、説明に最も合う clickable ノードの ref を返す */
-export function bestAriaRefFromSnapshot(snapshot: string, description: string): string | undefined {
-  const candidates = clickNameCandidates(description);
-  let bestRef: string | undefined;
-  let bestScore = 0;
-
-  for (const line of snapshot.split("\n")) {
-    const refMatch = line.match(/\[ref=([A-Za-z]\w*)\]/);
-    if (!refMatch) continue;
-    const roleMatch = line.match(/^\s*-\s+(\S+)/);
-    const role = (roleMatch?.[1] ?? "").replace(/:$/, "");
-    if (role && !SNAPSHOT_CLICKABLE.has(role)) continue;
-    const nameMatch = line.match(/"([^"]*)"/);
-    const name = nameMatch?.[1] ?? "";
-    const score = scoreAccessibleName(name, description, candidates);
-    if (score === 0) continue;
-    const total = score + (SNAPSHOT_CLICKABLE.has(role) ? 10 : 0);
-    if (total > bestScore) {
-      bestScore = total;
-      bestRef = refMatch[1];
-    }
-  }
-
-  return bestScore >= 50 ? bestRef : undefined;
-}
-
 async function firstIfPresent(locator: Locator): Promise<Locator | null> {
   try {
     if ((await locator.count()) === 0) return null;
@@ -118,54 +92,208 @@ export function clickToolHasTarget(input: { description?: string; ref?: string }
   return Boolean(input.ref?.trim() || input.description?.trim());
 }
 
-export async function resolveClickLocator(
+/** A clickable node read from an ai-mode aria snapshot. */
+export type SnapshotClickable = {
+  ref: string;
+  role: string;
+  name: string;
+  url: string | null;
+  /** Landmark roles that contain the node, outermost first. */
+  landmarks: string[];
+};
+
+export type ClickTarget =
+  | { kind: "found"; locator: Locator }
+  | { kind: "ambiguous"; name: string; candidates: SnapshotClickable[] }
+  | { kind: "none" };
+
+/** Page chrome: a match inside one of these loses to a match outside them. */
+const CHROME_LANDMARKS = new Set(["navigation", "complementary", "banner", "contentinfo"]);
+const LANDMARK_ROLES = new Set([...CHROME_LANDMARKS, "main", "region", "form", "search"]);
+const MAX_LISTED_CANDIDATES = 8;
+
+function unquote(raw: string): string {
+  return raw.replace(/\\(.)/g, "$1");
+}
+
+const CLICKABLE_ROLE_SET: ReadonlySet<string> = new Set(CLICKABLE_ROLES);
+
+export function parseSnapshotClickables(
+  snapshot: string,
+  roles: ReadonlySet<string> = CLICKABLE_ROLE_SET,
+): SnapshotClickable[] {
+  const out: SnapshotClickable[] = [];
+  const open: { indent: number; role: string }[] = [];
+  let last: { node: SnapshotClickable; indent: number } | null = null;
+
+  for (const line of snapshot.split("\n")) {
+    const m = line.match(/^(\s*)-\s+(\/url|[a-z]+)(.*)$/);
+    if (!m) continue;
+    const indent = m[1].length;
+    const role = m[2];
+    const rest = m[3];
+
+    if (role === "/url") {
+      if (last && indent > last.indent) last.node.url = unquote(rest.replace(/^:\s*/, "").replace(/^"(.*)"$/, "$1"));
+      continue;
+    }
+    while (open.length > 0 && open[open.length - 1].indent >= indent) open.pop();
+    if (last && indent <= last.indent) last = null;
+    const ref = rest.match(/\[ref=([A-Za-z]\w*)\]/)?.[1];
+    if (ref && roles.has(role)) {
+      const name = unquote(rest.match(/^\s*"((?:[^"\\]|\\.)*)"/)?.[1] ?? "");
+      const node: SnapshotClickable = { ref, role, name, url: null, landmarks: open.filter((o) => LANDMARK_ROLES.has(o.role)).map((o) => o.role) };
+      out.push(node);
+      last = { node, indent };
+    }
+    open.push({ indent, role });
+  }
+  return out;
+}
+
+const norm = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
+
+/** The clickable nodes whose names best fit a free-form description; ties are all returned. */
+export function bestSnapshotMatches(snapshot: string, description: string): SnapshotClickable[] {
+  const candidates = clickNameCandidates(description);
+  let best: SnapshotClickable[] = [];
+  let bestScore = 0;
+  for (const node of parseSnapshotClickables(snapshot, SNAPSHOT_CLICKABLE)) {
+    const score = scoreAccessibleName(node.name, description, candidates);
+    if (score === 0 || score < bestScore) continue;
+    if (score > bestScore) {
+      bestScore = score;
+      best = [];
+    }
+    best.push(node);
+  }
+  return bestScore >= 40 ? best : [];
+}
+
+/**
+ * Several nodes fit. Keep the ones that do different things (a link's url
+ * decides that), prefer one outside page chrome, and give up rather than guess
+ * when more than one is left.
+ */
+function chooseAmong(page: Page, nodes: SnapshotClickable[], name: string): ClickTarget {
+  const seen = new Set<string>();
+  const distinct = nodes.filter((n) => {
+    const key = n.url ?? n.ref;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  if (distinct.length === 0) return { kind: "none" };
+  if (distinct.length === 1) return { kind: "found", locator: page.locator(`aria-ref=${distinct[0].ref}`) };
+  const inContent = distinct.filter((n) => !n.landmarks.some((l) => CHROME_LANDMARKS.has(l)));
+  if (inContent.length === 1) return { kind: "found", locator: page.locator(`aria-ref=${inContent[0].ref}`) };
+  return { kind: "ambiguous", name, candidates: distinct.slice(0, MAX_LISTED_CANDIDATES) };
+}
+
+/** Several elements share the accessible name; narrow them with the full snapshot. */
+async function disambiguate(page: Page, role: string, name: string, matches: Locator): Promise<ClickTarget> {
+  const exact = page.getByRole(role as (typeof CLICKABLE_ROLES)[number], { name, exact: true });
+  const exactCount = await countOf(exact);
+  if (exactCount === 1) return { kind: "found", locator: exact.first() };
+
+  let snapshot: string;
+  try {
+    snapshot = await page.ariaSnapshot({ mode: "ai" });
+  } catch {
+    return { kind: "found", locator: matches.first() };
+  }
+  const wanted = norm(name);
+  const nodes = parseSnapshotClickables(snapshot)
+    .filter((n) => n.role === role && (exactCount > 0 ? norm(n.name) === wanted : norm(n.name).includes(wanted)));
+  const target = chooseAmong(page, nodes, name);
+  return target.kind === "none" ? { kind: "found", locator: matches.first() } : target;
+}
+
+async function countOf(locator: Locator): Promise<number> {
+  try {
+    return await locator.count();
+  } catch {
+    return 0;
+  }
+}
+
+export async function resolveClickTarget(
   page: Page,
   input: { description?: string; ref?: string },
-): Promise<Locator | null> {
+): Promise<ClickTarget> {
   const description = input.description?.trim() ?? "";
   const ref = input.ref?.trim() || extractAriaRef(description);
 
   if (ref) {
     const byRef = await firstIfPresent(page.locator(`aria-ref=${ref}`));
-    if (byRef) return byRef;
+    if (byRef) return { kind: "found", locator: byRef };
   }
 
   for (const name of clickNameCandidates(description)) {
     for (const role of CLICKABLE_ROLES) {
-      const found = await firstIfPresent(page.getByRole(role, { name }));
-      if (found) return found;
+      const matches = page.getByRole(role, { name });
+      const n = await countOf(matches);
+      if (n === 1) return { kind: "found", locator: matches.first() };
+      if (n > 1) return disambiguate(page, role, name, matches);
     }
     const byText = await firstIfPresent(page.getByText(name, { exact: false }));
-    if (byText) return byText;
+    if (byText) return { kind: "found", locator: byText };
   }
 
   try {
-    const snapshot = await page.ariaSnapshot({ mode: "ai", depth: 8 });
-    const snapRef = bestAriaRefFromSnapshot(snapshot, description);
-    if (snapRef) {
-      const bySnap = await firstIfPresent(page.locator(`aria-ref=${snapRef}`));
-      if (bySnap) return bySnap;
-    }
+    const snapshot = await page.ariaSnapshot({ mode: "ai" });
+    return chooseAmong(page, bestSnapshotMatches(snapshot, description), description);
   } catch {
     // snapshot が取れなくてもクリック自体は失敗させる
   }
 
-  return null;
+  return { kind: "none" };
 }
 
-/** resolveClickLocator, or an error naming what the agent asked for. */
+/** The single element a click would hit, or null when there is none or the name is ambiguous. */
+export async function resolveClickLocator(
+  page: Page,
+  input: { description?: string; ref?: string },
+): Promise<Locator | null> {
+  const target = await resolveClickTarget(page, input);
+  return target.kind === "found" ? target.locator : null;
+}
+
+export function describeAmbiguousClick(name: string, candidates: SnapshotClickable[]): string {
+  const lines = candidates.map((c) => {
+    const where = c.landmarks.length > 0 ? ` (in ${c.landmarks[c.landmarks.length - 1]})` : "";
+    const to = c.url ? ` -> ${c.url}` : "";
+    return `- ref=${c.ref} ${c.role} "${c.name}"${to}${where}`;
+  });
+  return [
+    `Several elements match "${name}" and do different things, so nothing was clicked.`,
+    "Click again with the ref of the one you mean:",
+    ...lines,
+  ].join("\n");
+}
+
+/** The element a click would hit, or an error: nothing matched, or several matches do different things (listed with refs). */
 export async function resolveClickLocatorOrThrow(
   page: Page,
   input: { description?: string; ref?: string },
 ): Promise<Locator> {
-  const loc = await resolveClickLocator(page, input);
-  if (!loc) {
-    const hint = input.ref?.trim()
-      ? `ref=${input.ref.trim()}`
-      : (input.description?.trim() || "(no description or ref)");
-    throw new Error(`No element matching: ${hint}`);
+  const target = await resolveClickTarget(page, input);
+  switch (target.kind) {
+    case "found":
+      return target.locator;
+    case "ambiguous":
+      throw new Error(describeAmbiguousClick(target.name, target.candidates));
+    case "none": {
+      const hint = input.ref?.trim()
+        ? `ref=${input.ref.trim()}`
+        : (input.description?.trim() || "(no description or ref)");
+      throw new Error(`No element matching: ${hint}`);
+    }
+    default: {
+      const _exhaustive: never = target;
+      return _exhaustive;
+    }
   }
-  return loc;
 }
 
 export async function clickDescribedElement(

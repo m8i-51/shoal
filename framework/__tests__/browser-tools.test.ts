@@ -53,8 +53,8 @@ import { makeBoundaryPushingAgent } from "../roster";
 import { initRunLog, collectedFindings, runLog } from "../findings";
 import { UNTRUSTED_FENCE, NEUTRALIZED_FENCE } from "../untrusted";
 import { REDACTED_SECRET } from "../redact";
-import { RUN_TIMINGS } from "../run-config";
-import { getDiffFromSnapshot } from "../observation";
+import { DEFAULT_READ_LIMITS, RUN_TIMINGS } from "../run-config";
+import { getDiffFromSnapshot, readAccessibilityTree, readPageText } from "../observation";
 
 /** Dummy fill text. Not a live credential — a fixture for redaction assertions. */
 const SAMPLE_SECRET = "dummy-fill-value";
@@ -93,6 +93,7 @@ function makeFakePage(opts: FakePageOptions = {}) {
       filled.push({ value });
     },
     getAttribute: async () => opts.inputType ?? null,
+    getByRole: () => locator,
   };
   const page = {
     goto: vi.fn(async () => null),
@@ -103,6 +104,7 @@ function makeFakePage(opts: FakePageOptions = {}) {
     locator: () => locator,
     getByPlaceholder: () => locator,
     getByLabel: () => locator,
+    getByRole: () => locator,
   };
   return { page: page as unknown as Page, filled, raw: page };
 }
@@ -123,6 +125,7 @@ function makeContext(overrides: Partial<BrowserToolContext> = {}): BrowserToolCo
     traceEnabled: false,
     runId: "run_1",
     timings: RUN_TIMINGS,
+    readLimits: DEFAULT_READ_LIMITS,
     takeScreenshot: vi.fn(async () => ({ base64: "AAA", filePath: "/logs/shot.png" })),
     executeAppTool: vi.fn(async () => ({ items: [] })),
     trackers: {
@@ -309,6 +312,22 @@ describe("fill", () => {
     expect(result.text).not.toContain(SAMPLE_SECRET);
   });
 
+  it("ラベルも ref もなければ入力せずに理由を返す", async () => {
+    const { page, filled } = makeFakePage();
+    const result = await executeBrowserTool("fill", { value: "x" }, makeContext({ page }));
+    expect(result.text).toBe("fill: missing label or ref");
+    expect(filled).toEqual([]);
+  });
+
+  it("ref だけでも aria-ref で入力できる", async () => {
+    const { page, filled, raw } = makeFakePage();
+    const locatorSpy = vi.spyOn(raw, "locator");
+    const result = await executeBrowserTool("fill", { ref: "e347", value: "Why I reassigned it" }, makeContext({ page }));
+    expect(locatorSpy).toHaveBeenCalledWith("aria-ref=e347");
+    expect(filled).toEqual([{ value: "Why I reassigned it" }]);
+    expect(result.text).toBe('Filled "ref=e347" with "Why I reassigned it"');
+  });
+
   it("通常の欄はそのまま返す", async () => {
     const result = await executeBrowserTool("fill", { label: "Email", value: "a@b.c" }, makeContext());
     expect(result.text).toBe('Filled "Email" with "a@b.c"');
@@ -342,6 +361,15 @@ describe("untrusted content fencing", () => {
   ])("%s の結果はフェンスで囲む", async (tool, source) => {
     const result = await executeBrowserTool(tool, {}, makeContext());
     expect(result.text).toContain(`${UNTRUSTED_FENCE} source=${source}`);
+  });
+
+  it("読み取りツールは実行設定の上限で読む", async () => {
+    const readLimits = { pageTextChars: 8000, treeDepth: 12, treeChars: 20000 };
+    const ctx = makeContext({ readLimits });
+    await executeBrowserTool("read_page_text", {}, ctx);
+    await executeBrowserTool("read_accessibility_tree", {}, ctx);
+    expect(vi.mocked(readPageText)).toHaveBeenLastCalledWith(ctx.page, 8000);
+    expect(vi.mocked(readAccessibilityTree)).toHaveBeenLastCalledWith(ctx.page, 20000, 12);
   });
 
   it("ページ側がフェンスを偽装しても閉じさせない", async () => {
