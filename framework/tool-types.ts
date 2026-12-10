@@ -37,6 +37,13 @@ export interface ToolSessionParams {
     toolUses: { name: string; input: Record<string, unknown>; id: string }[];
     iteration: number;
   }) => boolean;
+  /**
+   * Asked when a turn ends without a tool call while budget is left. The string
+   * is sent as the next user turn of the same session; null ends the session.
+   * Not asked when no tool was called since the last continuation: the session
+   * ends there.
+   */
+  continueWith?: (remaining: number) => string | null;
   /** Optional LLM client for Messages-compatible providers. */
   client?: { createMessage: (params: import("./llm-client").CreateMessageParams) => Promise<Anthropic.Message> };
 }

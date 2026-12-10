@@ -258,3 +258,105 @@ describe("runToolSession — max_tokens / refusal で終わったターン", () 
     warn.mockRestore();
   });
 });
+
+describe("runToolSession — continueWith（Messages 経路）", () => {
+  beforeEach(() => {
+    vi.mocked(createMessageWithRetry).mockReset();
+  });
+
+  const ping = {
+    name: "ping",
+    description: "p",
+    input_schema: { type: "object", properties: {} },
+    execute: async () => "ok",
+  };
+
+  function run(maxIterations: number, continueWith?: (remaining: number) => string | null) {
+    return runToolSession({
+      provider: "anthropic",
+      client: { createMessage: vi.fn() },
+      model: "m",
+      system: "s",
+      userPrompt: "u",
+      tools: [ping],
+      maxIterations,
+      continueWith,
+    });
+  }
+
+  it("ツールを使ったあとテキストだけで終わったターンには続きの依頼を送り、セッションを続ける", async () => {
+    const replies = [
+      toolUseMsg("ping", {}),
+      textMsg("one task done"),
+      toolUseMsg("ping", {}),
+      textMsg("another done"),
+      textMsg("nothing more"),
+    ];
+    const lastMessageSent: unknown[] = [];
+    vi.mocked(createMessageWithRetry).mockImplementation(async (_client, params) => {
+      lastMessageSent.push(structuredClone(params.messages.at(-1)));
+      return replies[lastMessageSent.length - 1];
+    });
+
+    const result = await run(10, (remaining) => `go on (${remaining})`);
+
+    expect(lastMessageSent[2]).toEqual({ role: "user", content: "go on (8)" });
+    expect(lastMessageSent[4]).toEqual({ role: "user", content: "go on (6)" });
+    expect(lastMessageSent).toHaveLength(5);
+    expect(result.iterations).toBe(5);
+    expect(result.text).toBe("nothing more");
+  });
+
+  it("続きの依頼の直後にテキストだけのターンが来たら、もう尋ねずに終わる", async () => {
+    vi.mocked(createMessageWithRetry)
+      .mockResolvedValueOnce(toolUseMsg("ping", {}))
+      .mockResolvedValueOnce(textMsg("done"))
+      .mockResolvedValueOnce(textMsg("still done"));
+    const continueWith = vi.fn((remaining: number) => `go on (${remaining})`);
+
+    const result = await run(10, continueWith);
+
+    expect(continueWith).toHaveBeenCalledTimes(1);
+    expect(createMessageWithRetry).toHaveBeenCalledTimes(3);
+    expect(result.text).toBe("still done");
+  });
+
+  it("continueWith が null を返したら終わる", async () => {
+    vi.mocked(createMessageWithRetry)
+      .mockResolvedValueOnce(toolUseMsg("ping", {}))
+      .mockResolvedValueOnce(textMsg("done"));
+
+    const result = await run(10, () => null);
+
+    expect(createMessageWithRetry).toHaveBeenCalledTimes(2);
+    expect(result.text).toBe("done");
+  });
+
+  it("maxIterations で止まる", async () => {
+    vi.mocked(createMessageWithRetry)
+      .mockResolvedValueOnce(toolUseMsg("ping", {}))
+      .mockResolvedValueOnce(textMsg("done"))
+      .mockResolvedValueOnce(toolUseMsg("ping", {}))
+      .mockResolvedValueOnce(textMsg("done again"))
+      .mockResolvedValue(toolUseMsg("ping", {}));
+    const continueWith = vi.fn((remaining: number) => `go on (${remaining})`);
+
+    const result = await run(4, continueWith);
+
+    expect(createMessageWithRetry).toHaveBeenCalledTimes(4);
+    expect(result.iterations).toBe(4);
+    expect(continueWith).toHaveBeenCalledTimes(1);
+  });
+
+  it("continueWith がなければテキストだけのターンで終わる", async () => {
+    vi.mocked(createMessageWithRetry)
+      .mockResolvedValueOnce(toolUseMsg("ping", {}))
+      .mockResolvedValueOnce(textMsg("done"))
+      .mockResolvedValue(toolUseMsg("ping", {}));
+
+    const result = await run(10);
+
+    expect(createMessageWithRetry).toHaveBeenCalledTimes(2);
+    expect(result.text).toBe("done");
+  });
+});
