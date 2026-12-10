@@ -389,7 +389,7 @@ shoal serve --env-file apps/shoal/.env
 | `SHOAL_HOST` | `127.0.0.1` | Dashboard bind address. Loopback by default; set it to expose the dashboard (see [Dashboard access](#dashboard-access)) |
 | `SHOAL_TOKEN` | — | Dashboard token. Required whenever `SHOAL_HOST` is not loopback or `SHOAL_ALLOWED_HOSTS` is set; generated and printed at startup if unset |
 | `SHOAL_ALLOWED_HOSTS` | — | Comma-separated public hostname(s) of a reverse proxy in front of the dashboard (see [Dashboard access](#dashboard-access)) |
-| `SHOAL_BROWSER_ITERATIONS` | `12` | Turns a browser agent may take |
+| `SHOAL_BROWSER_ITERATIONS` | `12` | Actions each browser agent spends. An agent that stops early is asked to carry on; it ends early only if it then stops calling tools |
 | `SHOAL_EXPLORER_CONCURRENCY` | `2` | API explorer agents run in parallel batches of this size |
 | `SHOAL_VIEWPORT` | `1024x640` | Browser viewport for agent sessions (a persona's device emulation overrides it) |
 

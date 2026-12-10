@@ -87,7 +87,7 @@ export function browserReadLimits(env: NodeJS.ProcessEnv = process.env): ReadLim
   };
 }
 
-/** Turns a browser agent may take (`SHOAL_BROWSER_ITERATIONS`). */
+/** Actions each browser agent spends (`SHOAL_BROWSER_ITERATIONS`). */
 export function browserIterations(env: NodeJS.ProcessEnv = process.env): number {
   return positiveIntFromEnv("SHOAL_BROWSER_ITERATIONS", DEFAULT_BROWSER_ITERATIONS, { max: 100, env });
 }
