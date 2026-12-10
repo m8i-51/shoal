@@ -1,5 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fqToolName, bareToolName, runClaudeCliSession, SHOAL_MCP_SERVER } from "../claude-cli-runner";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { createSdkMcpServer, tool } from "@anthropic-ai/claude-agent-sdk";
+import { fqToolName, bareToolName, jsonSchemaToZodShape, runClaudeCliSession, SHOAL_MCP_SERVER } from "../claude-cli-runner";
 import { ToolSessionNoOpError } from "../tool-types";
 
 type RegisteredTool = {
@@ -100,6 +103,9 @@ describe("runClaudeCliSession", () => {
         permissionMode: string;
         allowedTools: string[];
         mcpServers: Record<string, unknown>;
+        settingSources: unknown;
+        strictMcpConfig: boolean;
+        settings: { disableClaudeAiConnectors: boolean };
       };
     };
     expect(call.options.tools).toEqual([]);
@@ -110,6 +116,9 @@ describe("runClaudeCliSession", () => {
     expect(call.options.allowedTools).toContain("mcp__shoal__ping");
     expect(call.options.allowedTools).toContain("mcp__shoal__*");
     expect(call.options.mcpServers).toHaveProperty("shoal");
+    expect(call.options.settingSources).toEqual([]);
+    expect(call.options.strictMcpConfig).toBe(true);
+    expect(call.options.settings).toEqual({ disableClaudeAiConnectors: true });
   });
 
   it("retries once when a tool session makes no calls, then fails loud", async () => {
@@ -150,6 +159,55 @@ describe("runClaudeCliSession", () => {
     expect(result.text).toBe("done");
     expect(result.toolCaptures.ping).toEqual({ x: "retry" });
     expect(queryFn).toHaveBeenCalledTimes(2);
+  });
+
+  it("ends at the turn budget with what the tools captured, like the Messages loop", async () => {
+    const queryFn = vi.fn(async function* (
+      params: Parameters<typeof invokeRegistered>[0],
+    ) {
+      await invokeRegistered(params, "ping", { x: "last" });
+      yield {
+        ...successResult(),
+        subtype: "error_max_turns" as const,
+        result: undefined,
+        is_error: true,
+        errors: ["Reached maximum number of turns (1)"],
+      };
+      throw new Error("Claude Code returned an error result: Reached maximum number of turns (1)");
+    });
+
+    const result = await runClaudeCliSession({
+      model: "m",
+      system: "s",
+      userPrompt: "u",
+      tools: [pingTool],
+      maxIterations: 1,
+      queryFn: queryFn as never,
+    });
+    expect(result.toolCaptures.ping).toEqual({ x: "last" });
+    expect(result.iterations).toBe(1);
+    expect(queryFn).toHaveBeenCalledTimes(1);
+  });
+
+  it("still fails a text-only session that runs out of turns", async () => {
+    const queryFn = vi.fn(async function* () {
+      yield {
+        ...successResult(),
+        subtype: "error_max_turns" as const,
+        result: undefined,
+        is_error: true,
+        errors: ["Reached maximum number of turns (1)"],
+      };
+    });
+
+    await expect(runClaudeCliSession({
+      model: "m",
+      system: "s",
+      userPrompt: "u",
+      tools: [],
+      maxIterations: 1,
+      queryFn: queryFn as never,
+    })).rejects.toThrow("Reached maximum number of turns (1)");
   });
 
   it("does not retry a real CLI error", async () => {
@@ -216,5 +274,62 @@ describe("runClaudeCliSession", () => {
     });
     expect(result.text).toBe("");
     expect(result.toolCaptures).toEqual({});
+  });
+});
+
+describe("jsonSchemaToZodShape", () => {
+  it("lists a tool whose schema contains a nested object", async () => {
+    const shape = jsonSchemaToZodShape({
+      type: "object",
+      properties: {
+        path: { type: "string" },
+        productEdge: {
+          type: "object",
+          description: "deliberate edges",
+          properties: {
+            sharpEdges: { type: "array", items: { type: "string" } },
+            tradeoffs: { type: "array", items: { type: "string" } },
+          },
+        },
+        confidence: { type: "string", enum: ["high", "medium", "low"] },
+        thresholdCandidates: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              id: { type: "string" },
+              priority: { type: "integer" },
+            },
+            required: ["id", "priority"],
+          },
+        },
+      },
+      required: ["path"],
+    });
+    const server = createSdkMcpServer({
+      name: "shoal",
+      tools: [
+        tool("navigate_and_read", "open a page", shape, async () => ({
+          content: [{ type: "text" as const, text: "ok" }],
+        })),
+      ],
+    });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await server.instance.connect(serverTransport);
+    const client = new Client({ name: "probe", version: "0.0.0" });
+    await client.connect(clientTransport);
+    const listed = await client.listTools();
+    await client.close();
+    expect(listed.tools.map((entry) => entry.name)).toEqual(["navigate_and_read"]);
+    expect(listed.tools[0]?.inputSchema).toMatchObject({
+      properties: {
+        productEdge: {
+          type: "object",
+          properties: {
+            sharpEdges: { type: "array" },
+          },
+        },
+      },
+    });
   });
 });
