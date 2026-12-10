@@ -7,6 +7,7 @@ import {
   saveSnapshotBeforeAction,
   getDiffFromSnapshot,
   readAccessibilityTree,
+  annotateOptionGroups,
   buildObservationWarning,
   type ObservationState,
 } from "../observation";
@@ -174,6 +175,62 @@ describe("getDiffFromSnapshot", () => {
   });
 });
 
+describe("annotateOptionGroups", () => {
+  const snapshot = [
+    '- combobox "User *" [ref=e71]:',
+    '  - option "<< me >>" [selected]',
+    '  - option "Hiroshi Nakamura"',
+    '  - option "Hiroshi Nakamura"',
+    '  - option "Kenta Watanabe"',
+    '- textbox "Date *" [ref=e74]',
+  ].join("\n");
+  const userSelect = {
+    options: [
+      { name: "<< me >>", group: null },
+      { name: "Hiroshi Nakamura", group: "Author / Previous assignee" },
+      { name: "Hiroshi Nakamura", group: "Users" },
+      { name: "Kenta Watanabe", group: "Users" },
+    ],
+  };
+
+  it("グループごとに見出しを立て、その下に選択肢を入れる", () => {
+    expect(annotateOptionGroups(snapshot, [userSelect]).split("\n")).toEqual([
+      '- combobox "User *" [ref=e71]:',
+      '  - option "<< me >>" [selected]',
+      '  - group "Author / Previous assignee":',
+      '    - option "Hiroshi Nakamura"',
+      '  - group "Users":',
+      '    - option "Hiroshi Nakamura"',
+      '    - option "Kenta Watanabe"',
+      '- textbox "Date *" [ref=e74]',
+    ]);
+  });
+
+  it("名前の無い選択肢も並びに数える", () => {
+    const blank = '- combobox "Assignee" [ref=e9]:\n  - option [selected]\n  - option "Ann"\n  - option "Ann"';
+    const select = { options: [{ name: "", group: null }, { name: "Ann", group: "Author" }, { name: "Ann", group: "Users" }] };
+    expect(annotateOptionGroups(blank, [select]).split("\n")).toEqual([
+      '- combobox "Assignee" [ref=e9]:',
+      "  - option [selected]",
+      '  - group "Author":',
+      '    - option "Ann"',
+      '  - group "Users":',
+      '    - option "Ann"',
+    ]);
+  });
+
+  it("選択肢の並びが一致する select が無ければそのまま返す", () => {
+    const other = { options: [{ name: "Design", group: "Billable" }] };
+    expect(annotateOptionGroups(snapshot, [other])).toBe(snapshot);
+  });
+
+  it("見出しの引用符はエスケープする", () => {
+    const quoted = '- combobox "Pick" [ref=e1]:\n  - option "A"';
+    const result = annotateOptionGroups(quoted, [{ options: [{ name: "A", group: 'Say "hi"' }] }]);
+    expect(result).toContain('  - group "Say \\"hi\\"":');
+  });
+});
+
 describe("readAccessibilityTree", () => {
   it("ariaSnapshot の結果を返す", async () => {
     const { page } = makeFakePage();
@@ -186,6 +243,28 @@ describe("readAccessibilityTree", () => {
     vi.mocked(page.ariaSnapshot).mockResolvedValue("a".repeat(20));
     const result = await readAccessibilityTree(page, 10);
     expect(result).toBe("a".repeat(10) + "\n...(省略)");
+  });
+
+  it("グループ付きの select があれば選択肢をグループの下に入れる", async () => {
+    const { page } = makeFakePage();
+    vi.mocked(page.ariaSnapshot).mockResolvedValue('- combobox "User" [ref=e1]:\n  - option "Ann"\n  - option "Ann"');
+    vi.mocked(page.evaluate).mockResolvedValue([
+      { options: [{ name: "Ann", group: "Author" }, { name: "Ann", group: "Users" }] },
+    ]);
+    expect(await readAccessibilityTree(page)).toBe([
+      '- combobox "User" [ref=e1]:',
+      '  - group "Author":',
+      '    - option "Ann"',
+      '  - group "Users":',
+      '    - option "Ann"',
+    ].join("\n"));
+  });
+
+  it("選択肢が無いページではページ側を読みに行かない", async () => {
+    const { page } = makeFakePage();
+    vi.mocked(page.ariaSnapshot).mockResolvedValue('- button "Save" [ref=e1]');
+    await readAccessibilityTree(page);
+    expect(page.evaluate).not.toHaveBeenCalled();
   });
 
   it("指定した深さでスナップショットを取る", async () => {
