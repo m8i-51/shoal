@@ -85,10 +85,18 @@ export async function readPageText(page: Page, maxLength = 2000): Promise<string
       }
     );
     const texts: string[] = [];
+    let group: HTMLOptGroupElement | null = null;
     let node: Node | null;
     while ((node = walker.nextNode())) {
       const t = node.textContent?.trim();
-      if (t) texts.push(t);
+      if (!t) continue;
+      // An option's group label is an attribute, not text: without it one
+      // person listed under two groups reads as two people.
+      const parent = node.parentElement?.closest("option")?.parentElement;
+      const nextGroup = parent instanceof HTMLOptGroupElement ? parent : null;
+      if (nextGroup && nextGroup !== group) texts.push(`[${nextGroup.label}]`);
+      group = nextGroup;
+      texts.push(t);
     }
     return texts.join("\n");
   });
@@ -160,8 +168,77 @@ export async function getDiffFromSnapshot(page: Page, state: ObservationState, m
   return result.length > maxLength ? result.slice(0, maxLength) + "\n...(省略)" : result;
 }
 
+/** The options of one native <select> that has <optgroup>s, in order. */
+export type SelectGrouping = { options: { name: string; group: string | null }[] };
+
+const OPTION_LINE = /^(\s*)- option(?: "((?:[^"\\]|\\.)*)")?(?=[\s:]|$)/;
+const normName = (s: string) => s.replace(/\s+/g, " ").trim();
+const quote = (s: string) => `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+
+/**
+ * Playwright's aria snapshot lists a select's options with no trace of their
+ * <optgroup>. Put each run of grouped options under a `group "<label>"` line,
+ * matching a select to its snapshot block by the sequence of option names.
+ */
+export function annotateOptionGroups(snapshot: string, selects: SelectGrouping[]): string {
+  if (selects.length === 0) return snapshot;
+  const lines = snapshot.split("\n");
+  const out: string[] = [];
+  let i = 0;
+  while (i < lines.length) {
+    const first = lines[i].match(OPTION_LINE);
+    if (!first) {
+      out.push(lines[i++]);
+      continue;
+    }
+    const indent = first[1];
+    const block: { line: string; name: string }[] = [];
+    while (i < lines.length) {
+      const m = lines[i].match(OPTION_LINE);
+      if (!m || m[1] !== indent) break;
+      block.push({ line: lines[i], name: normName((m[2] ?? "").replace(/\\(.)/g, "$1")) });
+      i++;
+    }
+    const names = block.map((b) => b.name);
+    const select = selects.find((s) =>
+      s.options.length === names.length && s.options.every((o, k) => normName(o.name) === names[k]));
+    if (!select) {
+      out.push(...block.map((b) => b.line));
+      continue;
+    }
+    let group: string | null = null;
+    block.forEach((b, k) => {
+      const g = select.options[k].group;
+      if (g !== null && g !== group) out.push(`${indent}- group ${quote(g)}:`);
+      group = g;
+      out.push(g === null ? b.line : `  ${b.line}`);
+    });
+  }
+  return out.join("\n");
+}
+
+async function readSelectGroupings(page: Page): Promise<SelectGrouping[]> {
+  try {
+    return await page.evaluate(() =>
+      Array.from(document.querySelectorAll("select"))
+        .filter((s) => s.querySelector("optgroup"))
+        .map((s) => ({
+          options: Array.from(s.options).map((o) => ({
+            name: o.label,
+            group: o.parentElement instanceof HTMLOptGroupElement ? o.parentElement.label : null,
+          })),
+        })),
+    );
+  } catch {
+    return [];
+  }
+}
+
 export async function readAccessibilityTree(page: Page, maxLength = 3000, depth = 6): Promise<string> {
-  const snapshot = await page.ariaSnapshot({ mode: "ai", depth });
+  const raw = await page.ariaSnapshot({ mode: "ai", depth });
+  const snapshot = raw.split("\n").some((l) => OPTION_LINE.test(l))
+    ? annotateOptionGroups(raw, await readSelectGroupings(page))
+    : raw;
   return snapshot.length > maxLength ? snapshot.slice(0, maxLength) + "\n...(省略)" : snapshot;
 }
 
