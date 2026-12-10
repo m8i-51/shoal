@@ -93,5 +93,10 @@ describe("browserToolsForInformation", () => {
     const click = filtered.find((t) => t.name === "click");
     expect(click?.description).not.toMatch(/accessibility/i);
     expect(click?.description).not.toMatch(/ref/i);
+    for (const name of ["fill", "select"]) {
+      const tool = filtered.find((t) => t.name === name);
+      expect(Object.keys((tool?.input_schema as { properties: object }).properties)).not.toContain("ref");
+      expect(tool?.description).not.toMatch(/accessibility/i);
+    }
   });
 });

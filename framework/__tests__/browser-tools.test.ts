@@ -93,6 +93,7 @@ function makeFakePage(opts: FakePageOptions = {}) {
       filled.push({ value });
     },
     getAttribute: async () => opts.inputType ?? null,
+    getByRole: () => locator,
   };
   const page = {
     goto: vi.fn(async () => null),
@@ -103,6 +104,7 @@ function makeFakePage(opts: FakePageOptions = {}) {
     locator: () => locator,
     getByPlaceholder: () => locator,
     getByLabel: () => locator,
+    getByRole: () => locator,
   };
   return { page: page as unknown as Page, filled, raw: page };
 }
@@ -307,6 +309,22 @@ describe("fill", () => {
     const ctx = makeContext({ page });
     const result = await executeBrowserTool("fill", { label: "Secret code", value: SAMPLE_SECRET }, ctx);
     expect(result.text).not.toContain(SAMPLE_SECRET);
+  });
+
+  it("ラベルも ref もなければ入力せずに理由を返す", async () => {
+    const { page, filled } = makeFakePage();
+    const result = await executeBrowserTool("fill", { value: "x" }, makeContext({ page }));
+    expect(result.text).toBe("fill: missing label or ref");
+    expect(filled).toEqual([]);
+  });
+
+  it("ref だけでも aria-ref で入力できる", async () => {
+    const { page, filled, raw } = makeFakePage();
+    const locatorSpy = vi.spyOn(raw, "locator");
+    const result = await executeBrowserTool("fill", { ref: "e347", value: "Why I reassigned it" }, makeContext({ page }));
+    expect(locatorSpy).toHaveBeenCalledWith("aria-ref=e347");
+    expect(filled).toEqual([{ value: "Why I reassigned it" }]);
+    expect(result.text).toBe('Filled "ref=e347" with "Why I reassigned it"');
   });
 
   it("通常の欄はそのまま返す", async () => {

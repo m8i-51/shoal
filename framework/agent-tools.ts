@@ -260,26 +260,28 @@ export function browserTools(appTools: Tool[], includeApiTools: boolean, mode: S
     ...(mode === "read-only" ? [] : [NO_VALIDATE_SUBMIT]),
     {
       name: "fill",
-      description: "Type text into an input field. / 入力フィールドにテキストを入力する",
+      description: "Type text into an input field. Name it by label (its label, placeholder, or the heading of the box it sits in), or by ref from read_accessibility_tree when it has no name. / 入力フィールドにテキストを入力する。ラベルか、アクセシビリティツリーの ref で指定する",
       input_schema: {
         type: "object",
         properties: {
-          label: { type: "string" },
+          label: { type: "string", description: "Label, placeholder, or the heading of the fieldset the field sits in. Optional when ref is set." },
+          ref: { type: "string", description: "Optional accessibility-tree ref from read_accessibility_tree, e.g. e12" },
           value: { type: "string" },
         },
-        required: ["label", "value"],
+        required: ["value"],
       },
     },
     {
       name: "select",
-      description: "Select an option from a dropdown. / ドロップダウンで選択する",
+      description: "Select an option from a dropdown. Name it by label, or by ref from read_accessibility_tree. / ドロップダウンで選択する。ラベルか ref で指定する",
       input_schema: {
         type: "object",
         properties: {
-          label: { type: "string" },
+          label: { type: "string", description: "Label of the dropdown. Optional when ref is set." },
+          ref: { type: "string", description: "Optional accessibility-tree ref from read_accessibility_tree, e.g. e12" },
           value: { type: "string" },
         },
-        required: ["label", "value"],
+        required: ["value"],
       },
     },
     {
@@ -361,6 +363,39 @@ const FIRST_RUN_CLICK: Anthropic.Tool = {
   },
 };
 
+/** fill / select as a first-run person sees them: by visible name only, no accessibility-tree ref. */
+const FIRST_RUN_FILL: Anthropic.Tool = {
+  name: "fill",
+  description: "Type text into a field you can see. Use its visible label or the heading of the box it sits in. / 見えているラベルで入力する",
+  input_schema: {
+    type: "object",
+    properties: {
+      label: { type: "string" },
+      value: { type: "string" },
+    },
+    required: ["label", "value"],
+  },
+};
+
+const FIRST_RUN_SELECT: Anthropic.Tool = {
+  name: "select",
+  description: "Select an option from a dropdown you can see. / 見えているドロップダウンで選択する",
+  input_schema: {
+    type: "object",
+    properties: {
+      label: { type: "string" },
+      value: { type: "string" },
+    },
+    required: ["label", "value"],
+  },
+};
+
+const FIRST_RUN_OVERRIDES = new Map<string, Anthropic.Tool>([
+  ["click", FIRST_RUN_CLICK],
+  ["fill", FIRST_RUN_FILL],
+  ["select", FIRST_RUN_SELECT],
+]);
+
 function isApiCheckTool(tool: Anthropic.Tool): boolean {
   return (tool.description ?? "").startsWith("[API check]");
 }
@@ -377,7 +412,7 @@ export function browserToolsForInformation(
       const allowed = new Set<string>(FIRST_RUN_BROWSER_TOOL_NAMES);
       return tools
         .filter((t) => allowed.has(t.name) && !isApiCheckTool(t))
-        .map((t) => (t.name === "click" ? FIRST_RUN_CLICK : t));
+        .map((t) => FIRST_RUN_OVERRIDES.get(t.name) ?? t);
     }
     default: {
       const _exhaustive: never = information;

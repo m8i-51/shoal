@@ -1,4 +1,5 @@
 import type { Locator, Page } from "playwright";
+import { fieldCandidates, fieldTargetHint, type FieldTarget } from "./field-target";
 
 export type SelectOption = { label: string; value: string };
 
@@ -74,23 +75,16 @@ async function trySelect(
 
 /**
  * Select a dropdown option using exact then partial label / value match.
- * Tries native <select> first, then option roles (custom combobox).
+ * Tries the native <select> the target names first, then option roles (custom combobox).
  */
 export async function selectDescribedOption(
   page: Page,
-  input: { label: string; value: string },
+  input: FieldTarget & { value: string },
   timeout = 5000,
 ): Promise<void> {
-  const { label, value } = input;
-  const byAriaLabel = page.getByLabel(label, { exact: false });
-  const byContainer = page
-    .locator("div")
-    .filter({ has: page.locator("label", { hasText: label }) })
-    .locator("select")
-    .first();
-
+  const { value } = input;
   const short = Math.min(1500, timeout);
-  for (const el of [byAriaLabel, byContainer]) {
+  for (const el of fieldCandidates(page, input, "select")) {
     if (await trySelect(el, value, short)) return;
   }
 
@@ -103,5 +97,5 @@ export async function selectDescribedOption(
     }
   } catch { /* fall through */ }
 
-  throw new Error(`Could not select "${value}" in "${label}"`);
+  throw new Error(`Could not select "${value}" in "${fieldTargetHint(input)}"`);
 }

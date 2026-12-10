@@ -23,6 +23,7 @@ import {
   readSubmitControl,
 } from "./form-validation";
 import { selectDescribedOption } from "./select-target";
+import { fieldCandidates, fieldTargetHasTarget, fieldTargetHint } from "./field-target";
 import { hashContent } from "./page-cache";
 import { runA11yAudit, formatAuditForAgent } from "./a11y-audit";
 import { saveFindingTraceChunk, traceAgentZipPath } from "./trace-chunk";
@@ -225,18 +226,17 @@ export async function executeBrowserTool(
         break;
       }
       case "fill": {
-        const { label, value } = input as { label: string; value: string };
+        const { label, ref, value } = input as { label?: string; ref?: string; value: string };
+        const target = { label, ref };
+        if (!fieldTargetHasTarget(target)) {
+          resultText = "fill: missing label or ref";
+          break;
+        }
+        const hint = fieldTargetHint(target);
         await saveSnapshotBeforeAction(page, observation);
-        const byContainer = page
-          .locator("div")
-          .filter({ has: page.locator("label", { hasText: label }) })
-          .locator("input, textarea")
-          .first();
-        const byPlaceholder = page.getByPlaceholder(label, { exact: false });
-        const byAriaLabel = page.getByLabel(label, { exact: false });
         let filled = false;
-        let passwordField = isPasswordLabel(label);
-        for (const el of [byContainer, byPlaceholder, byAriaLabel]) {
+        let passwordField = isPasswordLabel(label ?? "");
+        for (const el of fieldCandidates(page, target, "text")) {
           try {
             await el.fill(value, { timeout: 5000 });
             filled = true;
@@ -245,21 +245,27 @@ export async function executeBrowserTool(
             break;
           } catch { /* try next */ }
         }
-        if (!filled) throw new Error(`No input field matching: ${label}`);
+        if (!filled) throw new Error(`No input field matching: ${hint}`);
         if (passwordField) registerSecret(value);
         await page.waitForTimeout(timings.afterInputMs);
-        screenshot = await ctx.takeScreenshot(page, `fill_${label.slice(0, 20)}`);
-        resultText = redactFillResultText(label, value, passwordField);
+        screenshot = await ctx.takeScreenshot(page, `fill_${hint.slice(0, 20)}`);
+        resultText = redactFillResultText(hint, value, passwordField);
         if (passwordField) input.value = REDACTED_SECRET;
         break;
       }
       case "select": {
-        const { label, value } = input as { label: string; value: string };
+        const { label, ref, value } = input as { label?: string; ref?: string; value: string };
+        const target = { label, ref };
+        if (!fieldTargetHasTarget(target)) {
+          resultText = "select: missing label or ref";
+          break;
+        }
+        const hint = fieldTargetHint(target);
         await saveSnapshotBeforeAction(page, observation);
-        await selectDescribedOption(page, { label, value });
+        await selectDescribedOption(page, { ...target, value });
         await page.waitForTimeout(timings.afterInputMs);
-        screenshot = await ctx.takeScreenshot(page, `select_${label.slice(0, 20)}`);
-        resultText = `Selected "${value}" in "${label}"`;
+        screenshot = await ctx.takeScreenshot(page, `select_${hint.slice(0, 20)}`);
+        resultText = `Selected "${value}" in "${hint}"`;
         break;
       }
       case "diff_since_last_action": {
