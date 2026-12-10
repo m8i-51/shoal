@@ -161,6 +161,55 @@ describe("runClaudeCliSession", () => {
     expect(queryFn).toHaveBeenCalledTimes(2);
   });
 
+  it("ends at the turn budget with what the tools captured, like the Messages loop", async () => {
+    const queryFn = vi.fn(async function* (
+      params: Parameters<typeof invokeRegistered>[0],
+    ) {
+      await invokeRegistered(params, "ping", { x: "last" });
+      yield {
+        ...successResult(),
+        subtype: "error_max_turns" as const,
+        result: undefined,
+        is_error: true,
+        errors: ["Reached maximum number of turns (1)"],
+      };
+      throw new Error("Claude Code returned an error result: Reached maximum number of turns (1)");
+    });
+
+    const result = await runClaudeCliSession({
+      model: "m",
+      system: "s",
+      userPrompt: "u",
+      tools: [pingTool],
+      maxIterations: 1,
+      queryFn: queryFn as never,
+    });
+    expect(result.toolCaptures.ping).toEqual({ x: "last" });
+    expect(result.iterations).toBe(1);
+    expect(queryFn).toHaveBeenCalledTimes(1);
+  });
+
+  it("still fails a text-only session that runs out of turns", async () => {
+    const queryFn = vi.fn(async function* () {
+      yield {
+        ...successResult(),
+        subtype: "error_max_turns" as const,
+        result: undefined,
+        is_error: true,
+        errors: ["Reached maximum number of turns (1)"],
+      };
+    });
+
+    await expect(runClaudeCliSession({
+      model: "m",
+      system: "s",
+      userPrompt: "u",
+      tools: [],
+      maxIterations: 1,
+      queryFn: queryFn as never,
+    })).rejects.toThrow("Reached maximum number of turns (1)");
+  });
+
   it("does not retry a real CLI error", async () => {
     // eslint-disable-next-line require-yield -- throws before any yield, on purpose
     const queryFn = vi.fn(async function* () {

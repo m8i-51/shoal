@@ -239,6 +239,7 @@ export async function runClaudeCliSession(opts: ClaudeCliRunnerOptions): Promise
   const maxAttempts = opts.tools.length > 0 ? 2 : 1;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    let ranOutOfTurns = false;
     try {
       for await (const message of queryFn({
         prompt,
@@ -267,6 +268,12 @@ export async function runClaudeCliSession(opts: ClaudeCliRunnerOptions): Promise
           numTurns = message.num_turns ?? numTurns;
           if (message.subtype === "success" && "result" in message && typeof message.result === "string") {
             text = message.result;
+          } else if (message.subtype === "error_max_turns" && opts.tools.length > 0) {
+            // The turn budget ran out, as when the Messages loop reaches
+            // maxIterations: the session ends with what the tools captured.
+            // A text-only session can only run out by reaching for tools it
+            // was never given, so that still fails below.
+            ranOutOfTurns = true;
           } else if (message.subtype !== "success" && "errors" in message) {
             const errors = (message as { errors?: string[] }).errors;
             if (errors?.length) {
@@ -290,7 +297,9 @@ export async function runClaudeCliSession(opts: ClaudeCliRunnerOptions): Promise
         // Early stop via shouldStop — treat as success with captures
         return { text, toolCaptures, iterations: iteration || numTurns || 1 };
       }
-      throw e;
+      // The CLI exits non-zero after an error_max_turns result, and the SDK
+      // rethrows that result as "Claude Code returned an error result".
+      if (!ranOutOfTurns) throw e;
     }
 
     const calledNoTools = opts.tools.length > 0 && iteration === 0;
