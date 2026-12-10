@@ -73,6 +73,20 @@ export function positiveIntFromEnv(
   return parsed;
 }
 
+/** How much of a page the browser agent's read tools hand back. */
+export type ReadLimits = { pageTextChars: number; treeDepth: number; treeChars: number };
+
+export const DEFAULT_READ_LIMITS: ReadLimits = { pageTextChars: 2000, treeDepth: 6, treeChars: 3000 };
+
+/** `SHOAL_READ_PAGE_TEXT_CHARS`, `SHOAL_READ_TREE_DEPTH`, `SHOAL_READ_TREE_CHARS`. */
+export function browserReadLimits(env: NodeJS.ProcessEnv = process.env): ReadLimits {
+  return {
+    pageTextChars: positiveIntFromEnv("SHOAL_READ_PAGE_TEXT_CHARS", DEFAULT_READ_LIMITS.pageTextChars, { max: 100_000, env }),
+    treeDepth: positiveIntFromEnv("SHOAL_READ_TREE_DEPTH", DEFAULT_READ_LIMITS.treeDepth, { max: 30, env }),
+    treeChars: positiveIntFromEnv("SHOAL_READ_TREE_CHARS", DEFAULT_READ_LIMITS.treeChars, { max: 100_000, env }),
+  };
+}
+
 /** Turns a browser agent may take (`SHOAL_BROWSER_ITERATIONS`). */
 export function browserIterations(env: NodeJS.ProcessEnv = process.env): number {
   return positiveIntFromEnv("SHOAL_BROWSER_ITERATIONS", DEFAULT_BROWSER_ITERATIONS, { max: 100, env });

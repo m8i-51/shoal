@@ -45,7 +45,7 @@ import type { Scenario, ScenarioOutcome } from "./scenario-designer";
 import type { ClosedIssue } from "./trackers/types";
 import type { Finding, RegressionCheck } from "./types";
 import type { PersonaInformation } from "./persona-contract";
-import type { RunTimings } from "./run-config";
+import type { ReadLimits, RunTimings } from "./run-config";
 import { neutralizeMentions } from "./mentions";
 import { ISSUE_CATEGORIES, isIssueCategory } from "./issue-category";
 import * as log from "./log";
@@ -115,6 +115,7 @@ export interface BrowserToolContext {
   traceEnabled: boolean;
   runId: string;
   timings: RunTimings;
+  readLimits: ReadLimits;
   takeScreenshot: (page: Page, label: string) => Promise<Screenshot>;
   /** Target-config API tool executor, used for any tool this switch does not own. */
   executeAppTool: (toolName: string, input: Record<string, unknown>, agentId: string) => Promise<unknown>;
@@ -133,7 +134,7 @@ export async function executeBrowserTool(
   input: Record<string, unknown>,
   ctx: BrowserToolContext,
 ): Promise<BrowserToolResult> {
-  const { page, agentId, agentLog, observation, timings } = ctx;
+  const { page, agentId, agentLog, observation, timings, readLimits } = ctx;
   const startedAt = Date.now();
   let resultText: string;
   let screenshot: Screenshot | null = null;
@@ -273,11 +274,11 @@ export async function executeBrowserTool(
         break;
       }
       case "read_page_text": {
-        resultText = wrapUntrusted("page text", await readPageText(page));
+        resultText = wrapUntrusted("page text", await readPageText(page, readLimits.pageTextChars));
         break;
       }
       case "read_accessibility_tree": {
-        resultText = wrapUntrusted("accessibility tree", await readAccessibilityTree(page));
+        resultText = wrapUntrusted("accessibility tree", await readAccessibilityTree(page, readLimits.treeChars, readLimits.treeDepth));
         break;
       }
       case "read_console_logs": {

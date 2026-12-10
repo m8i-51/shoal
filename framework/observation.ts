@@ -160,8 +160,8 @@ export async function getDiffFromSnapshot(page: Page, state: ObservationState, m
   return result.length > maxLength ? result.slice(0, maxLength) + "\n...(省略)" : result;
 }
 
-export async function readAccessibilityTree(page: Page, maxLength = 3000): Promise<string> {
-  const snapshot = await page.ariaSnapshot({ mode: "ai", depth: 6 });
+export async function readAccessibilityTree(page: Page, maxLength = 3000, depth = 6): Promise<string> {
+  const snapshot = await page.ariaSnapshot({ mode: "ai", depth });
   return snapshot.length > maxLength ? snapshot.slice(0, maxLength) + "\n...(省略)" : snapshot;
 }
 
