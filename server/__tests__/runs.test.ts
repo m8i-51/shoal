@@ -130,9 +130,9 @@ describe("listRuns", () => {
       runId: "run_browser",
       summary: { ...mockRunLog().summary, totalAgents: 3 },
       agents: [
-        { agentType: "explorer", agentId: "a1", agentName: "A", role: "r", startedAt: "", completedAt: null, status: "completed", iterations: 1, actions: [], visitedPaths: [], issuesPosted: [], regressionChecks: [], error: null },
-        { agentType: "browser", agentId: "a2", agentName: "B", role: "r", startedAt: "", completedAt: null, status: "completed", iterations: 1, actions: [], visitedPaths: [], issuesPosted: [], regressionChecks: [], error: null },
-        { agentType: "browser", agentId: "a3", agentName: "C", role: "r", startedAt: "", completedAt: null, status: "completed", iterations: 1, actions: [], visitedPaths: [], issuesPosted: [], regressionChecks: [], error: null },
+        { agentType: "explorer", agentId: "a1", agentName: "A", role: "r", startedAt: "", completedAt: null, status: "completed", iterations: 1, maxIterations: 10, actions: [], visitedPaths: [], issuesPosted: [], regressionChecks: [], error: null },
+        { agentType: "browser", agentId: "a2", agentName: "B", role: "r", startedAt: "", completedAt: null, status: "completed", iterations: 1, maxIterations: 10, actions: [], visitedPaths: [], issuesPosted: [], regressionChecks: [], error: null },
+        { agentType: "browser", agentId: "a3", agentName: "C", role: "r", startedAt: "", completedAt: null, status: "completed", iterations: 1, maxIterations: 10, actions: [], visitedPaths: [], issuesPosted: [], regressionChecks: [], error: null },
       ],
     });
     vi.mocked(fs.existsSync).mockImplementation((p: unknown) => String(p).endsWith("logs"));
@@ -148,8 +148,8 @@ describe("listRuns", () => {
     const log = mockRunLog({
       runId: "run_done",
       agents: [
-        { agentType: "explorer", agentId: "a1", agentName: "A", role: "r", startedAt: "", completedAt: null, status: "completed", iterations: 1, actions: [], visitedPaths: [], issuesPosted: [], regressionChecks: [], error: null },
-        { agentType: "explorer", agentId: "a2", agentName: "B", role: "r", startedAt: "", completedAt: null, status: "error", iterations: 1, actions: [], visitedPaths: [], issuesPosted: [], regressionChecks: [], error: "x" },
+        { agentType: "explorer", agentId: "a1", agentName: "A", role: "r", startedAt: "", completedAt: null, status: "completed", iterations: 1, maxIterations: 10, actions: [], visitedPaths: [], issuesPosted: [], regressionChecks: [], error: null },
+        { agentType: "explorer", agentId: "a2", agentName: "B", role: "r", startedAt: "", completedAt: null, status: "error", iterations: 1, maxIterations: 10, actions: [], visitedPaths: [], issuesPosted: [], regressionChecks: [], error: "x" },
       ],
     });
     vi.mocked(fs.existsSync).mockImplementation((p: unknown) => String(p).endsWith("logs"));

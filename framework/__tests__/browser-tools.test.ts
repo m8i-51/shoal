@@ -67,6 +67,7 @@ function makeAgentLog(): BrowserAgentLog {
     completedAt: null,
     status: "completed",
     iterations: 0,
+    maxIterations: 40,
     actions: [],
     visitedPaths: [],
     feedbacksSaved: [],

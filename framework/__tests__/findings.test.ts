@@ -174,6 +174,7 @@ describe("initRunLog", () => {
       completedAt: null,
       status: "completed",
       iterations: 1,
+      maxIterations: 10,
       actions: [{
         timestamp: "",
         tool: "fill",
