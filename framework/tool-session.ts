@@ -78,6 +78,7 @@ async function runMessagesSession(params: ToolSessionParams): Promise<ToolSessio
 
     if (toolUses.length === 0) {
       const next = calledToolSinceContinuation && iterations < params.maxIterations
+        && response.stop_reason !== "refusal"
         ? params.continueWith?.(params.maxIterations - iterations) ?? null
         : null;
       if (next === null) break;

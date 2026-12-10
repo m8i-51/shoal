@@ -202,24 +202,24 @@ describe("completeText / captureStructuredTool", () => {
   });
 });
 
+function stoppedMsg(stop_reason: string, extra: Record<string, unknown> = {}): Anthropic.Message {
+  return {
+    id: "m",
+    type: "message",
+    role: "assistant",
+    content: [{ type: "thinking", thinking: "", signature: "sig" }],
+    model: "m",
+    stop_reason,
+    stop_sequence: null,
+    usage: { input_tokens: 1, output_tokens: 1 },
+    ...extra,
+  } as unknown as Anthropic.Message;
+}
+
 describe("runToolSession — max_tokens / refusal で終わったターン", () => {
   beforeEach(() => {
     vi.mocked(createMessageWithRetry).mockReset();
   });
-
-  function stoppedMsg(stop_reason: string, extra: Record<string, unknown> = {}): Anthropic.Message {
-    return {
-      id: "m",
-      type: "message",
-      role: "assistant",
-      content: [{ type: "thinking", thinking: "", signature: "sig" }],
-      model: "m",
-      stop_reason,
-      stop_sequence: null,
-      usage: { input_tokens: 1, output_tokens: 1 },
-      ...extra,
-    } as unknown as Anthropic.Message;
-  }
 
   async function runOnce(): Promise<string> {
     const result = await completeText({
@@ -346,6 +346,21 @@ describe("runToolSession — continueWith（Messages 経路）", () => {
     expect(createMessageWithRetry).toHaveBeenCalledTimes(4);
     expect(result.iterations).toBe(4);
     expect(continueWith).toHaveBeenCalledTimes(1);
+  });
+
+  it("refusal で止まったターンには続きを送らずに終わる", async () => {
+    vi.mocked(createMessageWithRetry)
+      .mockResolvedValueOnce(toolUseMsg("ping", {}))
+      .mockResolvedValueOnce(stoppedMsg("refusal"))
+      .mockResolvedValue(toolUseMsg("ping", {}));
+    const continueWith = vi.fn((remaining: number) => `go on (${remaining})`);
+    const warn = vi.spyOn(log, "warn").mockImplementation(() => {});
+
+    await run(10, continueWith);
+
+    expect(continueWith).not.toHaveBeenCalled();
+    expect(createMessageWithRetry).toHaveBeenCalledTimes(2);
+    warn.mockRestore();
   });
 
   it("continueWith がなければテキストだけのターンで終わる", async () => {
