@@ -363,6 +363,9 @@ shoal serve --env-file apps/shoal/.env
 | `SHOAL_TOKEN` | — | ダッシュボードのトークン。`SHOAL_HOST` がループバック以外、または `SHOAL_ALLOWED_HOSTS` 設定時は必須。未設定なら起動時に自動生成して表示する |
 | `SHOAL_ALLOWED_HOSTS` | — | ダッシュボード前段のリバースプロキシの公開ホスト名（カンマ区切り、[ダッシュボードへのアクセス](#ダッシュボードへのアクセス) 参照） |
 | `SHOAL_BROWSER_ITERATIONS` | `12` | ブラウザエージェント 1 体が使うアクション数。途中で止まったエージェントには続けるよう促し、それでもツールを呼ばなくなったときだけ早く終わる |
+| `SHOAL_READ_PAGE_TEXT_CHARS` | `2000` | `read_page_text` がブラウザエージェントに返す文字数（最大 100000） |
+| `SHOAL_READ_TREE_DEPTH` | `6` | `read_accessibility_tree` が読む深さ（最大 30） |
+| `SHOAL_READ_TREE_CHARS` | `3000` | `read_accessibility_tree` が返す文字数（最大 100000） |
 | `SHOAL_EXPLORER_CONCURRENCY` | `2` | API エージェントの並列実行数 |
 | `SHOAL_VIEWPORT` | `1024x640` | エージェントのブラウザ viewport（ペルソナのデバイス指定が優先される） |
 

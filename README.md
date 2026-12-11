@@ -390,6 +390,9 @@ shoal serve --env-file apps/shoal/.env
 | `SHOAL_TOKEN` | — | Dashboard token. Required whenever `SHOAL_HOST` is not loopback or `SHOAL_ALLOWED_HOSTS` is set; generated and printed at startup if unset |
 | `SHOAL_ALLOWED_HOSTS` | — | Comma-separated public hostname(s) of a reverse proxy in front of the dashboard (see [Dashboard access](#dashboard-access)) |
 | `SHOAL_BROWSER_ITERATIONS` | `12` | Actions each browser agent spends. An agent that stops early is asked to carry on; it ends early only if it then stops calling tools |
+| `SHOAL_READ_PAGE_TEXT_CHARS` | `2000` | Characters `read_page_text` hands back to a browser agent (at most 100000) |
+| `SHOAL_READ_TREE_DEPTH` | `6` | Depth `read_accessibility_tree` reads to (at most 30) |
+| `SHOAL_READ_TREE_CHARS` | `3000` | Characters `read_accessibility_tree` hands back (at most 100000) |
 | `SHOAL_EXPLORER_CONCURRENCY` | `2` | API explorer agents run in parallel batches of this size |
 | `SHOAL_VIEWPORT` | `1024x640` | Browser viewport for agent sessions (a persona's device emulation overrides it) |
 
