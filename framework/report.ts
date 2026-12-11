@@ -198,7 +198,7 @@ export function generateReport(
   <td>${esc(a.agentName)}</td>
   <td><span class="badge" style="background:#475569">${esc(a.agentType)}</span></td>
   <td style="font-size:0.8rem">${assignmentCell}</td>
-  <td style="text-align:center">${a.iterations}</td>
+  <td style="text-align:center">${a.iterations} / ${a.maxIterations}</td>
   <td><span class="badge" style="background:${statusColor}">${esc(a.status)}</span></td>
 </tr>`;
   }).join("\n");
@@ -394,7 +394,7 @@ export function generateReport(
     <h2>Agents (${runLog.agents.length})</h2>
     <table>
       <thead>
-        <tr><th>Name</th><th>Type</th><th>Assignment</th><th style="text-align:center">Iter.</th><th>Status</th></tr>
+        <tr><th>Name</th><th>Type</th><th>Assignment</th><th style="text-align:center">Actions (used / budget)</th><th>Status</th></tr>
       </thead>
       <tbody>
         ${agentRows}

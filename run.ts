@@ -14,7 +14,7 @@ import * as fs from "fs";
 import * as path from "path";
 import { createLLMClient } from "./framework/llm-client";
 import type { Tool } from "./framework/llm-client";
-import { runAgentLoop, sleep, rateLimitRetries } from "./framework/agent-loop";
+import { DEFAULT_AGENT_MAX_ITERATIONS, runAgentLoop, sleep, rateLimitRetries } from "./framework/agent-loop";
 import { runToolSession } from "./framework/tool-session";
 import { ToolSessionNoOpError, type ToolResultContent } from "./framework/tool-types";
 import { collectedFindings, initRunLog, saveRunLog, saveFinding, getSwarmSignals, runLog } from "./framework/findings";
@@ -403,6 +403,7 @@ async function runExplorer(
     completedAt: null,
     status: "completed",
     iterations: 0,
+    maxIterations: DEFAULT_AGENT_MAX_ITERATIONS,
     actions: [],
     visitedPaths: [],
     issuesPosted: [],
@@ -453,6 +454,7 @@ async function runRegressionAgent(
   productSpec: ProductSpec
 ) {
   log.info(`\n[regression] ${agent.name} start (${closedIssues.length} issues to check)`);
+  const maxIterations = regressionMaxIterations(closedIssues.length);
   const agentLog: AgentLog = {
     agentType: "regression",
     agentId: agent.id,
@@ -462,6 +464,7 @@ async function runRegressionAgent(
     completedAt: null,
     status: "completed",
     iterations: 0,
+    maxIterations,
     actions: [],
     visitedPaths: [],
     issuesPosted: [],
@@ -503,7 +506,7 @@ ${untrustedContentPrompt()}`;
     defaultModel,
     makeExecutor(agentLog, [], undefined, closedIssues),
     llmProvider,
-    regressionMaxIterations(closedIssues.length),
+    maxIterations,
   );
   const checked = agentLog.regressionChecks.length;
   const failed = agentLog.regressionChecks.filter((c) => c.status === "regressed").length;
@@ -719,6 +722,7 @@ function browserLogToAgentLog(
     completedAt: log.completedAt,
     status: log.status,
     iterations: log.iterations,
+    maxIterations: log.maxIterations,
     actions: log.actions.map((a) => ({
       timestamp: a.timestamp,
       tool: a.tool,
@@ -815,6 +819,7 @@ async function runBrowserAgent(
   const informationTag = information === "first-run" ? ":first-run" : "";
   log.info(`\n[${logPrefix}${informationTag}] ${agent.name} start ${assignmentLabel}`);
 
+  const MAX_ITERATIONS = extras.maxIterations ?? browserIterations();
   const agentLog: BrowserAgentLog = {
     agentName: agent.name,
     persona: agent.persona,
@@ -822,6 +827,7 @@ async function runBrowserAgent(
     completedAt: null,
     status: "completed",
     iterations: 0,
+    maxIterations: MAX_ITERATIONS,
     actions: [],
     visitedPaths: [],
     feedbacksSaved: [],
@@ -837,7 +843,6 @@ async function runBrowserAgent(
   const host = new URL(BASE_URL).host;
   const cachedHashes = loadPageHashes(host);
   const pageHashUpdates: Record<string, string> = {};
-  const MAX_ITERATIONS = extras.maxIterations ?? browserIterations();
   const steerFrontier = Boolean(exploreGraph) && lane === "browser" && !assignment.scenario;
   const frontierPrompt = steerFrontier
     ? `\n[Branch coverage]\nAcross runs, which control was pressed on each screen, and where it led, is remembered. A control is not finished while any branch past it is still untried. When a turn includes an [explore frontier] note, follow it: press an unpressed control before repeating one, and re-enter a pressed control when it is the way to a branch you have not taken.\n`
@@ -1067,7 +1072,7 @@ ${untrustedContentPrompt()}`;
     updatePageHashes(host, pageHashUpdates);
   }
 
-  log.info(`[${logPrefix}] ${agent.name} done (feedback: ${agentLog.feedbacksSaved.length})`);
+  log.info(`[${logPrefix}] ${agent.name} done (feedback: ${agentLog.feedbacksSaved.length}, actions: ${agentLog.iterations}/${agentLog.maxIterations})`);
   return agentLog;
 }
 

@@ -79,6 +79,8 @@ export interface BrowserAgentLog {
   completedAt: string | null;
   status: "completed" | "error" | "iteration_limit";
   iterations: number;
+  /** The action budget this agent was given (`iterations` is how much of it was used). */
+  maxIterations: number;
   actions: BrowserAction[];
   visitedPaths: string[];
   feedbacksSaved: { title: string; category: string; findingId: string }[];

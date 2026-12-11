@@ -8,6 +8,8 @@ import * as log from "./log";
 
 export { createMessageWithRetry, sleep, rateLimitRetries };
 
+export const DEFAULT_AGENT_MAX_ITERATIONS = 10;
+
 export async function runAgentLoop(
   agentLog: AgentLog,
   systemPrompt: string,
@@ -16,7 +18,7 @@ export async function runAgentLoop(
   model: string,
   executeToolFn: (toolName: string, input: Record<string, unknown>) => Promise<string>,
   provider = process.env.LLM_PROVIDER ?? "anthropic",
-  maxIterations = 10,
+  maxIterations = DEFAULT_AGENT_MAX_ITERATIONS,
 ): Promise<void> {
   try {
     const sessionTools = tools.map((t) => ({

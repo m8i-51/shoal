@@ -40,6 +40,7 @@ function makeAgentLog(overrides: Partial<AgentLog> = {}): AgentLog {
     completedAt: null,
     status: "completed",
     iterations: 0,
+    maxIterations: 10,
     actions: [],
     visitedPaths: [],
     issuesPosted: [],

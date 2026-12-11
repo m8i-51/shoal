@@ -69,6 +69,7 @@ function makeAgentLog(overrides: Partial<AgentLog> = {}): AgentLog {
     role: "tester",
     status: "completed",
     iterations: 3,
+    maxIterations: 10,
     actions: [],
     visitedPaths: [],
     issuesPosted: [],
@@ -263,6 +264,13 @@ describe("generateReport", () => {
     const html = getSavedHtml();
     expect(html).toContain("Bob");
     expect(html).toContain("completed");
+  });
+
+  it("エージェントテーブルに使ったアクション数と予算が並ぶ", () => {
+    const agent = makeAgentLog({ agentName: "Bob", iterations: 6, maxIterations: 40 });
+    generateReport(makeRunLog({ agents: [agent] }), [], emptyTriage, makeProductSpec(), [], new Map());
+    const row = mustMatch(getSavedHtml(), /(<tr>\s*<td>Bob<\/td>[\s\S]*?<\/tr>)/, "Bob's agent row");
+    expect(row).toContain("6 / 40");
   });
 
   it("regression エージェントに regression バッジが付く", () => {

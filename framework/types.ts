@@ -57,6 +57,8 @@ export interface AgentLog {
   completedAt: string | null;
   status: "completed" | "error" | "iteration_limit";
   iterations: number;
+  /** The action budget this agent was given (`iterations` is how much of it was used). */
+  maxIterations: number;
   actions: ToolAction[];
   visitedPaths: string[];
   issuesPosted: IssuePosted[];
