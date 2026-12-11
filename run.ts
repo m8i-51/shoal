@@ -109,6 +109,7 @@ import {
 import { pickAssignment, dispatchableSoloScenarios, reconcileMultiActorOutcomes, type Assignment } from "./framework/assignment";
 import { partitionClosedIssues, regressionMaxIterations } from "./framework/regression-issue";
 import * as log from "./framework/log";
+import { browserContinuation } from "./framework/continuation";
 
 const BASE_URL = process.env.BASE_URL ?? "http://localhost:3000";
 const REFRESH_SPEC = process.env.REFRESH_SPEC === "1";
@@ -1014,6 +1015,17 @@ ${untrustedContentPrompt()}`;
       ],
       tools: sessionTools,
       maxIterations: MAX_ITERATIONS,
+      continueWith: lane === "browser"
+        ? (remaining) => {
+            const scenario = assignment.scenario;
+            const scenarioOpen = scenario !== undefined && !scenarioOutcomes.some(
+              (o) => o.agentId === agent.id && o.scenarioId === scenario.id,
+            );
+            if (VERIFY_FINDING && !scenarioOpen) return null;
+            log.info(`  [continue] ${agent.name}: ${remaining} actions left`);
+            return browserContinuation(remaining, scenarioOpen);
+          }
+        : undefined,
       maxTokens: 1024,
       onAfterTools: ({ results, iteration, maxIterations }) => {
         agentLog.iterations = iteration;

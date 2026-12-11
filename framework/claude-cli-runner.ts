@@ -46,6 +46,8 @@ export interface ClaudeCliRunnerOptions {
     toolUses: { name: string; input: Record<string, unknown>; id: string }[];
     iteration: number;
   }) => boolean;
+  /** See ToolSessionParams.continueWith. When set, the session also stops at maxIterations actions. */
+  continueWith?: (remaining: number) => string | null;
   /** Injectable for tests. */
   queryFn?: QueryFn;
 }
@@ -142,19 +144,45 @@ export function bareToolName(fqOrBare: string): string {
   return fqOrBare.startsWith(prefix) ? fqOrBare.slice(prefix.length) : fqOrBare;
 }
 
-async function* multimodalPrompt(userPrompt: UserPrompt): AsyncGenerator<{
-  type: "user";
-  message: Anthropic.MessageParam;
-  parent_tool_use_id: null;
-}> {
+type UserTurn = { type: "user"; message: Anthropic.MessageParam; parent_tool_use_id: null };
+
+function userTurn(userPrompt: UserPrompt): UserTurn {
   const content =
     typeof userPrompt === "string"
       ? userPrompt
       : (userPrompt as Anthropic.ContentBlockParam[]);
-  yield {
-    type: "user",
-    message: { role: "user", content },
-    parent_tool_use_id: null,
+  return { type: "user", message: { role: "user", content }, parent_tool_use_id: null };
+}
+
+async function* multimodalPrompt(userPrompt: UserPrompt): AsyncGenerator<UserTurn> {
+  yield userTurn(userPrompt);
+}
+
+function userTurnChannel(first: UserPrompt) {
+  const pending: UserTurn[] = [userTurn(first)];
+  let wake: (() => void) | undefined;
+  let closed = false;
+  return {
+    async *turns(): AsyncGenerator<UserTurn> {
+      for (;;) {
+        const next = pending.shift();
+        if (next) {
+          yield next;
+        } else if (closed) {
+          return;
+        } else {
+          await new Promise<void>((resolve) => { wake = resolve; });
+        }
+      }
+    },
+    send(text: string) {
+      pending.push(userTurn(text));
+      wake?.();
+    },
+    close() {
+      closed = true;
+      wake?.();
+    },
   };
 }
 
@@ -182,7 +210,8 @@ export async function runClaudeCliSession(opts: ClaudeCliRunnerOptions): Promise
         toolCaptures[t.name] = input;
 
         const toolUse = { name: t.name, input, id: `cli_${iteration}_${t.name}` };
-        if (opts.shouldStop?.({ toolUses: [toolUse], iteration })) {
+        const budgetUsed = opts.continueWith !== undefined && iteration >= opts.maxIterations;
+        if (opts.shouldStop?.({ toolUses: [toolUse], iteration }) || budgetUsed) {
           // Still execute so captures are populated, then abort after return.
           queueMicrotask(() => abort.abort());
         }
@@ -228,7 +257,7 @@ export async function runClaudeCliSession(opts: ClaudeCliRunnerOptions): Promise
   // Wildcard also listed so newly added shoal tools stay auto-approved
   if (allowedTools.length > 0) allowedTools.push(`mcp__${SHOAL_MCP_SERVER}__*`);
 
-  const prompt =
+  const singlePrompt =
     typeof opts.userPrompt === "string"
       ? opts.userPrompt
       : multimodalPrompt(opts.userPrompt);
@@ -240,6 +269,9 @@ export async function runClaudeCliSession(opts: ClaudeCliRunnerOptions): Promise
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     let ranOutOfTurns = false;
+    const channel = opts.continueWith ? userTurnChannel(opts.userPrompt) : null;
+    const prompt = channel ? channel.turns() : singlePrompt;
+    let actionsAtLastResult = iteration;
     try {
       for await (const message of queryFn({
         prompt,
@@ -279,6 +311,15 @@ export async function runClaudeCliSession(opts: ClaudeCliRunnerOptions): Promise
             if (errors?.length) {
               throw new Error(`Claude CLI session failed: ${errors.join("; ")}`);
             }
+          }
+          if (channel && opts.continueWith) {
+            const calledTools = iteration > actionsAtLastResult;
+            actionsAtLastResult = iteration;
+            const next = message.subtype === "success" && calledTools && iteration < opts.maxIterations
+              ? opts.continueWith(opts.maxIterations - iteration)
+              : null;
+            if (next === null) channel.close();
+            else channel.send(next);
           }
         } else if (message.type === "assistant" && "message" in message) {
           const content = (message as { message?: { content?: unknown[] } }).message?.content;

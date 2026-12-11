@@ -362,7 +362,7 @@ shoal serve --env-file apps/shoal/.env
 | `SHOAL_HOST` | `127.0.0.1` | ダッシュボードの bind アドレス。既定はループバックのみ。外部公開する場合に設定する（[ダッシュボードへのアクセス](#ダッシュボードへのアクセス)参照） |
 | `SHOAL_TOKEN` | — | ダッシュボードのトークン。`SHOAL_HOST` がループバック以外、または `SHOAL_ALLOWED_HOSTS` 設定時は必須。未設定なら起動時に自動生成して表示する |
 | `SHOAL_ALLOWED_HOSTS` | — | ダッシュボード前段のリバースプロキシの公開ホスト名（カンマ区切り、[ダッシュボードへのアクセス](#ダッシュボードへのアクセス) 参照） |
-| `SHOAL_BROWSER_ITERATIONS` | `12` | ブラウザエージェントのターン数上限 |
+| `SHOAL_BROWSER_ITERATIONS` | `12` | ブラウザエージェント 1 体が使うアクション数。途中で止まったエージェントには続けるよう促し、それでもツールを呼ばなくなったときだけ早く終わる |
 | `SHOAL_EXPLORER_CONCURRENCY` | `2` | API エージェントの並列実行数 |
 | `SHOAL_VIEWPORT` | `1024x640` | エージェントのブラウザ viewport（ペルソナのデバイス指定が優先される） |
 

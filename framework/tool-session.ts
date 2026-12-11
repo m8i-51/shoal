@@ -54,6 +54,7 @@ async function runMessagesSession(params: ToolSessionParams): Promise<ToolSessio
   let iterations = 0;
   const tools = toAnthropicTools(params.tools);
   const executeByName = new Map(params.tools.map((t) => [t.name, t.execute]));
+  let calledToolSinceContinuation = false;
 
   while (iterations < params.maxIterations) {
     iterations++;
@@ -75,9 +76,20 @@ async function runMessagesSession(params: ToolSessionParams): Promise<ToolSessio
       (b): b is Anthropic.ToolUseBlock => b.type === "tool_use"
     );
 
-    if (toolUses.length === 0 || response.stop_reason === "end_turn") {
+    if (toolUses.length === 0) {
+      const next = calledToolSinceContinuation && iterations < params.maxIterations
+        && response.stop_reason !== "refusal"
+        ? params.continueWith?.(params.maxIterations - iterations) ?? null
+        : null;
+      if (next === null) break;
+      messages.push({ role: "user", content: next });
+      calledToolSinceContinuation = false;
+      continue;
+    }
+    if (response.stop_reason === "end_turn") {
       break;
     }
+    calledToolSinceContinuation = true;
 
     for (const tu of toolUses) {
       toolCaptures[tu.name] = tu.input;
@@ -143,6 +155,7 @@ export async function runToolSession(params: ToolSessionParams): Promise<ToolSes
       maxTokens: params.maxTokens,
       onAfterTools: params.onAfterTools,
       shouldStop: params.shouldStop,
+      continueWith: params.continueWith,
     });
   }
   return runMessagesSession(params);
