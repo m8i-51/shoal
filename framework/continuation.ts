@@ -1,4 +1,3 @@
-/** Next user turn for a browser agent whose turn ended with actions left. */
 export function browserContinuation(remaining: number, scenarioOpen: boolean): string {
   const lead = `[${remaining} turns remaining] Your session is not over.`;
   return scenarioOpen

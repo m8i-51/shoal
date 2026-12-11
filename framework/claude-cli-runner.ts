@@ -158,7 +158,6 @@ async function* multimodalPrompt(userPrompt: UserPrompt): AsyncGenerator<UserTur
   yield userTurn(userPrompt);
 }
 
-/** User turns for one streamed session: the first prompt, then whatever is sent until close. */
 function userTurnChannel(first: UserPrompt) {
   const pending: UserTurn[] = [userTurn(first)];
   let wake: (() => void) | undefined;

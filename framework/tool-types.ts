@@ -40,8 +40,9 @@ export interface ToolSessionParams {
   /**
    * Asked when a turn ends without a tool call while budget is left. The string
    * is sent as the next user turn of the same session; null ends the session.
-   * Not asked when no tool was called since the last continuation: the session
-   * ends there.
+   * Not asked, and the session ends, when no tool was called since the last
+   * continuation, after a refused turn (Messages), or after a result that is
+   * not a success (claude-cli).
    */
   continueWith?: (remaining: number) => string | null;
   /** Optional LLM client for Messages-compatible providers. */

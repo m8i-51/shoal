@@ -1021,7 +1021,6 @@ ${untrustedContentPrompt()}`;
             const scenarioOpen = scenario !== undefined && !scenarioOutcomes.some(
               (o) => o.agentId === agent.id && o.scenarioId === scenario.id,
             );
-            // The verifier checks one finding and must not wander off after its outcome.
             if (VERIFY_FINDING && !scenarioOpen) return null;
             log.info(`  [continue] ${agent.name}: ${remaining} actions left`);
             return browserContinuation(remaining, scenarioOpen);
