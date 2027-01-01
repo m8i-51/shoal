@@ -147,7 +147,6 @@ To judge prompts or agent behavior, put a real provider in the workspace `.env` 
 ## Gotchas
 
 - **The dashboard rate limit is 120 API requests per minute per client.** It covers every `/api/*` call: page loads, 5 s polling, and `ctx.api`. Back-to-back journeys used to hit 429 halfway, which showed in the UI as `Could not save persona` and similar errors. `journey.mjs` now waits for the window to reset when fewer than 70 requests remain, and it prints a `note` line and counts `rateLimited` in `result.json` whenever a 429 occurs. Treat a failure that comes with 429s as a pacing problem before you call it an app bug.
-- **The boundary pusher holds the only browser seat.** With `MAX_BROWSERS=1`, the browser agent is always `Ren` (`agent_boundary_pusher`), not one of the personas the persona designer hires. Raise the count in the Start dialog to see hired personas run.
 - **Screenshot directory names do not match the run id.** A run started from the dashboard writes screenshots under `logs/screenshots/run_<other timestamp>/`, because `run.ts` names that directory with its own `Date.now()`. Follow `finding.screenshotPath`. Do not build the path from the run id.
 - **Expected 404s on an empty workspace.** `/api/spec`, `/api/experience`, `/api/adoption`, and `/api/site-map` return 404 until a run creates the data. `console.jsonl` shows them with their URLs. They are not regressions.
 - **Sticky header in full-page shots.** After a scroll, a full-page screenshot shows the sticky header partway down the image. The capture causes this. It is not a layout bug.

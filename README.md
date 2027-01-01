@@ -90,8 +90,6 @@ Each agent carries a distinct perspective — accessibility, security, business 
 
 **Persona contracts** — a persona is not a bio. Each recruit gets observable rules: how they scan a page, whether they skip a tutorial or read every step, what they do not know, when confusion rises, when they close the tab. Two people on the same four-step onboarding should fork. The dashboard seed, `personas.yaml`, and the persona designer all write this contract; browser and API agents follow it even when it conflicts with being a thorough tester.
 
-One person on that roster pushes boundaries. When an input suggests a limit, they try that limit once — and also empty, and one huge number — and they press a control that looks finished a second time. That is how they use any app, not a checklist of this product's fields. Product Discovery still records `thresholdCandidates`; only each candidate's `area` hints where this person looks first. `signal` and `howToProbe` are not instructions. They file what happened to them with the same `post_feedback` path as every other browser persona. Cached specs without `thresholdCandidates` need `REFRESH_SPEC=1` if you want those area hints; without them, this person still pushes limits they can see.
-
 **First-run (screen only)** — a contract can also subtract what that person *knows*. First-run browser agents do not get the product brief, the feature list, console logs, or the accessibility tree: the screen is the product. Explorers keep today's briefing. Switch this per persona on the Personas panel, or for the whole browser lane in the Start dialog (mixed / all first-run / all explorers). API explorers stay informed. Product Discovery, goals, and Product Edge do not turn off.
 
 ---

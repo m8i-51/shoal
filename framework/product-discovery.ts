@@ -1,7 +1,6 @@
 import type { LLMClient } from "./llm-client";
 import { runToolSession } from "./tool-session";
 import { ToolSessionNoOpError } from "./tool-types";
-import { normalizeThresholdCandidates, type ThresholdCandidate } from "./threshold";
 import { normalizeProductEdge, type ProductEdge } from "./product-edge";
 import type { Page } from "playwright";
 import * as fs from "fs";
@@ -11,7 +10,6 @@ import * as log from "./log";
 import { wrapUntrusted, untrustedContentPrompt } from "./untrusted";
 import { safeFetch } from "./safe-fetch";
 
-export type { ThresholdCandidate } from "./threshold";
 export type { ProductEdge } from "./product-edge";
 
 // ================================================================
@@ -99,8 +97,6 @@ export interface ProductSpec {
   discoveredAt?: string;
   /** Path of the login / sign-in page when one was observed (e.g. `/login`). */
   loginPath?: string;
-  /** Inferred boundaries from discovery (empty when unknown / cached old specs). Not an agent lane. */
-  thresholdCandidates?: ThresholdCandidate[];
   /** What the product is deliberately sharp about (undefined when nothing was declared or inferred). */
   productEdge?: ProductEdge;
 }
@@ -209,11 +205,15 @@ export function loadCachedSpec(baseUrl: string): ProductSpec | null {
   const filePath = specCachePath(baseUrl);
   if (!fs.existsSync(filePath)) return null;
   try {
-    const parsed = JSON.parse(fs.readFileSync(filePath, "utf-8")) as ProductSpec;
+    const parsed = JSON.parse(fs.readFileSync(filePath, "utf-8")) as ProductSpec & {
+      thresholdCandidates?: unknown;
+    };
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return null;
     const productEdge = normalizeProductEdge(parsed.productEdge);
+    // Old caches still carry thresholdCandidates. Ignore the field so the spec loads.
+    const { thresholdCandidates: _ignoredThresholdCandidates, ...spec } = parsed;
     return {
-      ...parsed,
-      thresholdCandidates: normalizeThresholdCandidates(parsed.thresholdCandidates),
+      ...spec,
       ...(productEdge ? { productEdge } : {}),
     };
   } catch {
@@ -249,13 +249,6 @@ function printSpec(spec: ProductSpec): void {
     for (const item of edge.tradeoffs) log.info(`    trade-off: ${item}`);
   }
   if (spec.loginPath) log.info(`  login: ${spec.loginPath}`);
-  const thresholds = spec.thresholdCandidates ?? [];
-  if (thresholds.length > 0) {
-    log.info(`  thresholds: ${thresholds.length} candidate(s)`);
-    for (const t of thresholds.slice(0, 5)) {
-      log.info(`    - [${t.kind}/p${t.priority}] ${t.area}: ${t.signal}`);
-    }
-  }
   log.info(`${"─".repeat(60)}\n`);
 }
 
@@ -339,35 +332,6 @@ const DISCOVERY_TOOLS: Anthropic.Tool[] = [
             },
           },
         },
-        thresholdCandidates: {
-          type: "array",
-          description:
-            "Boundaries worth probing (input limits, plan/quota/permission edges, experience degradation). Prefer 8–12 high-signal items; empty array if none are clear. Do not invent quotas you did not see evidence for.",
-          items: {
-            type: "object",
-            properties: {
-              id: { type: "string", description: "Stable short id, e.g. billing-seat-cap" },
-              kind: {
-                type: "string",
-                enum: ["input", "business", "experience"],
-                description: "input=form/field limits; business=plan/quota/permission; experience=degradation under load/size/device",
-              },
-              area: { type: "string", description: "Screen or path hint, e.g. /settings/billing" },
-              signal: { type: "string", description: "What the threshold is" },
-              howToProbe: { type: "string", description: "How an agent should push against it" },
-              priority: {
-                type: "integer",
-                enum: [1, 2, 3],
-                description: "1=highest. Prefer business edges first when unsure",
-              },
-              expectedBehavior: {
-                type: "string",
-                description: "Optional: what should happen at the boundary (unused by MVP agents)",
-              },
-            },
-            required: ["id", "kind", "area", "signal", "howToProbe", "priority"],
-          },
-        },
       },
       required: ["appName", "appDescription", "targetUsers", "features", "designContext", "uiFeatures", "appGoals", "confidence", "sources"],
     },
@@ -417,7 +381,6 @@ Guidelines for output_spec:
 - confidence: high if README/official docs obtained, medium if mixed, low if UI observation only
 - appGoals: 3–6 outcome sentences from user + business perspective. Write results ("can complete X without training"), never widget names ("using search and filter"). Agents use these as goal-gap criteria, so UI checklists create false visual-regression findings.
 - productEdge: only when the app itself shows it — a deliberate choice a competitor would call a flaw (sharpEdges) and what it gives up for that (tradeoffs). Omit or leave empty rather than guessing; the team corrects this draft in the dashboard, and triage uses it to flag tickets whose fix would flatten the product
-- thresholdCandidates: infer 8–12 (or fewer) probe-worthy boundaries from UI copy, forms (maxlength, required), plan/billing/permission wording, empty/heavy states. Kinds: input | business | experience. priority 1–3 (business edges usually 1). Empty array if unclear — do not invent limits.
 - When evidence is UI observation only: set confidence to low; write at most 2–3 high-level outcome drafts (no control names); treat them as Hall-editable drafts, not verified product goals
 
 ${untrustedContentPrompt()}`;
@@ -493,7 +456,6 @@ ${untrustedContentPrompt()}`;
         const loginPath = observedFormPath
           ?? (fromLlm && fromLlm !== "/" ? fromLlm : undefined)
           ?? observedLinkPath;
-        const thresholdCandidates = normalizeThresholdCandidates(input.thresholdCandidates);
         const productEdge = declaredEdge ?? normalizeProductEdge(input.productEdge);
         spec = {
           appName: String(input.appName),
@@ -505,7 +467,6 @@ ${untrustedContentPrompt()}`;
           appGoals: Array.isArray(input.appGoals) ? input.appGoals.map(String) : [],
           confidence: input.confidence as ProductSpec["confidence"],
           sources: Array.isArray(input.sources) ? input.sources.map(String) : [],
-          thresholdCandidates,
           ...(productEdge ? { productEdge } : {}),
           ...(loginPath ? { loginPath } : {}),
         };
@@ -554,7 +515,6 @@ ${untrustedContentPrompt()}`;
       appGoals: [],
       confidence: "low",
       sources: [],
-      thresholdCandidates: [],
       ...(declaredEdge ? { productEdge: declaredEdge } : {}),
       ...(loginPath ? { loginPath } : {}),
     };
