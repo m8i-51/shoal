@@ -12,6 +12,10 @@ to `0.1.20` or earlier, so those releases are not separately documented here.
 
 ## [Unreleased]
 
+### Removed
+
+- **Boundary probing is gone.** There is no boundary-pushing browser persona, no roster seat reserved for that person, and no `thresholdCandidates` on a newly discovered product spec. Product Discovery no longer asks for limits to probe, and a run no longer passes area hints from those candidates. A cached spec that still contains `thresholdCandidates` still loads; the field is ignored. First-run information stripping, fixed personas, Product Edge / `edge-risk`, and triage severity are unchanged.
+
 ## [0.4.0] — 2026-12-12
 
 ### Added

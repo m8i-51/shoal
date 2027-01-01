@@ -1,7 +1,7 @@
 # Boundary probing is a persona, not a lane
 
 **Date:** 2026-11-07
-**Status:** Accepted
+**Status:** Superseded. Boundary probing is removed. There is no boundary-pushing browser persona, and Product Discovery no longer records `thresholdCandidates`. A cached spec that still contains that field still loads; the field is ignored.
 **Supersedes:** [2026-08-27-threshold-agent.md](2026-08-27-threshold-agent.md)
 
 ## Background

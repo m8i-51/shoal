@@ -355,7 +355,7 @@ describe("jsonSchemaToZodShape", () => {
           },
         },
         confidence: { type: "string", enum: ["high", "medium", "low"] },
-        thresholdCandidates: {
+        nestedItems: {
           type: "array",
           items: {
             type: "object",

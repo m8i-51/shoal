@@ -75,16 +75,33 @@ describe("loadCachedSpec", () => {
     vi.mocked(fs.existsSync).mockReturnValue(true);
     const spec = makeOutputSpecInput();
     vi.mocked(fs.readFileSync).mockReturnValue(JSON.stringify(spec) as unknown as ReturnType<typeof fs.readFileSync>);
-    expect(loadCachedSpec("https://example.com")).toEqual({ ...spec, thresholdCandidates: [] });
+    expect(loadCachedSpec("https://example.com")).toEqual(spec);
   });
 
-  it("キャッシュの不正 thresholdCandidates は空配列に正規化する", () => {
+  it("古いキャッシュの thresholdCandidates は無視して読み込む", () => {
     vi.mocked(fs.existsSync).mockReturnValue(true);
-    const spec = makeOutputSpecInput({
-      thresholdCandidates: [{ id: "x", kind: "bad" }] as never,
-    });
-    vi.mocked(fs.readFileSync).mockReturnValue(JSON.stringify(spec) as unknown as ReturnType<typeof fs.readFileSync>);
-    expect(loadCachedSpec("https://example.com")?.thresholdCandidates).toEqual([]);
+    const spec = makeOutputSpecInput();
+    vi.mocked(fs.readFileSync).mockReturnValue(
+      JSON.stringify({
+        ...spec,
+        thresholdCandidates: [
+          { id: "ok", kind: "business", area: "/billing", signal: "seat cap", howToProbe: "add seats", priority: 1 },
+          { id: "x", kind: "bad" },
+        ],
+      }) as unknown as ReturnType<typeof fs.readFileSync>,
+    );
+    const loaded = loadCachedSpec("https://example.com");
+    expect(loaded).toEqual(spec);
+    expect(loaded).not.toHaveProperty("thresholdCandidates");
+  });
+
+  it("キャッシュの thresholdCandidates が配列でなくても読み込みは落ちない", () => {
+    vi.mocked(fs.existsSync).mockReturnValue(true);
+    const spec = makeOutputSpecInput();
+    vi.mocked(fs.readFileSync).mockReturnValue(
+      JSON.stringify({ ...spec, thresholdCandidates: "not-an-array" }) as unknown as ReturnType<typeof fs.readFileSync>,
+    );
+    expect(loadCachedSpec("https://example.com")).toEqual(spec);
   });
 
   it("壊れた JSON の場合は null を返す", () => {
@@ -101,30 +118,21 @@ describe("discoverProduct", () => {
     const result = await discoverProduct("https://example.com", makeFakePage(), {} as LLMClient, "m");
     expect(result.appName).toBe("Discovered");
     expect(result.discoveredAt).toBeDefined();
-    expect(result.thresholdCandidates).toEqual([]);
+    expect(result).not.toHaveProperty("thresholdCandidates");
     expect(fs.writeFileSync).toHaveBeenCalled();
   });
 
-  it("thresholdCandidates を normalize して保存する", async () => {
+  it("output_spec に thresholdCandidates があっても保存しない", async () => {
     vi.mocked(createMessageWithRetry)
-      .mockResolvedValueOnce(toolUseResponse("output_spec", makeOutputSpecInput({
+      .mockResolvedValueOnce(toolUseResponse("output_spec", {
+        ...makeOutputSpecInput(),
         thresholdCandidates: [
           { id: "ok", kind: "business", area: "/billing", signal: "seat cap", howToProbe: "add seats", priority: 1 },
-          { id: "bad", kind: "nope", area: "/x", signal: "s", howToProbe: "h", priority: 1 } as never,
         ],
-      })) as never);
+      }) as never);
     const result = await discoverProduct("https://example.com", makeFakePage(), {} as LLMClient, "m");
-    expect(result.thresholdCandidates).toHaveLength(1);
-    expect(result.thresholdCandidates![0].id).toBe("ok");
-  });
-
-  it("thresholdCandidates 欠落・不正は空配列として扱う", async () => {
-    vi.mocked(createMessageWithRetry)
-      .mockResolvedValueOnce(toolUseResponse("output_spec", makeOutputSpecInput({
-        thresholdCandidates: "not-an-array" as unknown as [],
-      })) as never);
-    const result = await discoverProduct("https://example.com", makeFakePage(), {} as LLMClient, "m");
-    expect(result.thresholdCandidates).toEqual([]);
+    expect(result.appName).toBe("MyApp");
+    expect(result).not.toHaveProperty("thresholdCandidates");
   });
 
   it("productEdge を normalize して保存する", async () => {
